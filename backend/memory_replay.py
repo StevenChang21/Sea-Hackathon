@@ -64,23 +64,25 @@ class ReplayStore(RecordStore):
         return [r for r in super().applicable(*args) if r["ref"] != self.omitted]
 
 
-def replay_close(simulator, *, target_ref, simulated_supplier, offline_model, simulated_seller=None, **day_inputs):
-    """Fork a prepared context Run with deterministic offline model, seller and supplier fixtures."""
+def replay_close(simulator, *, target_ref, fixture_factory, **day_inputs):
+    """For each fork, the factory returns a fresh (offline model, supplier, seller) from the same state."""
     if simulator.store is None:
         raise ValueError("Replay requires a context Run with a demand Record.")
-    if simulator.seller is not None and simulated_seller is None:
-        raise ValueError("Supply the frozen fixture's seller replies for replay.")
     records = simulator.store.applicable(simulator.run_id, simulator.supplier_id, simulator.sku, simulator.day)
     if not any(r["ref"] == target_ref and r["kind"] == "ordinary_demand" for r in records):
         raise ValueError("Select an applicable ordinary demand Record version.")
+    # Live collaborators can own connections or mutable reply sequences. Fork only simulator state.
     frozen = copy(simulator)
-    frozen.model, frozen.supplier, frozen.seller = offline_model, simulated_supplier, simulated_seller
+    frozen.model = frozen.supplier = frozen.seller = None
     result = {"target_ref": target_ref}
     with TemporaryDirectory() as folder, closing(sqlite3.connect(":memory:")) as snapshot:
         with closing(sqlite3.connect(simulator.store.path)) as source:
             source.backup(snapshot)
         for label, omitted in (("with_record", None), ("without_record", target_ref)):
             branch = deepcopy(frozen)
+            branch.model, branch.supplier, branch.seller = fixture_factory()
+            if simulator.seller is not None and branch.seller is None:
+                raise ValueError("Supply the frozen fixture's seller replies for replay.")
             store = ReplayStore(Path(folder) / f"{label}.db")
             with closing(sqlite3.connect(store.path)) as db:
                 snapshot.backup(db)
@@ -122,6 +124,6 @@ def replay_example(minimum):
         written = sim.run_day(demand=5).records_written
         target = next(r["ref"] for r in written if r["kind"] == "ordinary_demand")
         sim.history_days = 0  # Freeze this review with only today's observation in the recent log.
-        branches = replay_close(sim, demand=6, target_ref=target, simulated_supplier=supplier,
-                                offline_model=propose_review)
+        branches = replay_close(sim, demand=6, target_ref=target,
+                                fixture_factory=lambda: (propose_review, supplier, None))
         return {"source": "offline fixture model", "minimum": minimum, "prompt": REVIEW_PROMPT, **branches}

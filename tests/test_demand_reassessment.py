@@ -132,6 +132,23 @@ class DemandReassessmentTests(unittest.TestCase):
             self.assertIn(fragment, reason)
         self.assertEqual(run.run_day(demand=5).records_supplied, (flagged,))
 
+    def test_unsupplied_cited_version_cannot_change_the_existing_record(self):
+        from backend.review_model import propose_review
+
+        def cite_wrong_version(prompt, context):
+            reply = propose_review(prompt, context)
+            if context["phase"] == "demand_revision":
+                reply["cited_records"].append(reply["cited_records"][0].replace("@1", "@7"))
+            return reply
+
+        run, original = self.start_run(initial_stock=40, model=cite_wrong_version)
+        today = run.run_day(demand=10)
+        self.assertEqual(today.records_written, ())
+        self.assertIsNone(today.demand_reassessment)
+        self.assertIn("not supplied", " ".join(today.discarded_proposals))
+        self.assertEqual(today.demand_estimate.sample_count, 4)
+        self.assertEqual(run.run_day(demand=5).records_supplied, (original,))
+
     def test_a_recent_observation_still_counts_after_an_invalid_first_flag(self):
         from backend.review_model import propose_review
 

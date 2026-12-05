@@ -68,6 +68,9 @@ _Avoid_: Delivery time, turnaround, shipping time
 The maximum units a supplier will accept in one **Restock** for a SKU.
 _Avoid_: Order limit, MOQ, capacity
 
+**Minimum order quantity (MOQ)**:
+The smallest quantity a supplier accepts when the seller places a **Restock**. For a per-SKU minimum of 12 units, a seller can skip the restock or order at least 12 units.
+
 **Restock**:
 An order that adds units, arriving after the **Lead time**.
 _Avoid_: Purchase order, reorder, replenishment

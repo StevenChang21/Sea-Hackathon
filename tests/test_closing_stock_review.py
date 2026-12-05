@@ -8,9 +8,9 @@ from backend.stock_review import StockReviewSimulator
 DAY = date(2026, 12, 2)
 
 
-def review_simulator(supplier, authorized_units=2):
+def review_simulator(supplier, authorized_units=2, initial_stock=10):
     return StockReviewSimulator(
-        sku="A", first_day=DAY, initial_stock=10, authorized_units=authorized_units,
+        sku="A", first_day=DAY, initial_stock=initial_stock, authorized_units=authorized_units,
         supplier=supplier, holding_cost_per_unit_day=Decimal("0.05"),
         order_fixed_cost=Decimal("3.00"))
 
@@ -77,7 +77,8 @@ class ClosingStockReviewTests(unittest.TestCase):
             (2, 4, Decimal("0.20"), 0),
         ):
             with self.subTest(demand=demand):
-                simulator = review_simulator(lambda day, sku, quantity: quantity)
+                simulator = review_simulator(lambda day, sku, quantity: quantity, initial_stock=16)
+                simulator.run_day(demand=6)  # Fully available evidence before the cancellation.
                 tonight = simulator.run_day(demand=6, stock_cancellation=True)
                 self.assertTrue(tonight.decision.pauseListing)
                 self.assertEqual(tonight.accepted_units, 2)

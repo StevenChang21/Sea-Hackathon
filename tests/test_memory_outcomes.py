@@ -27,6 +27,31 @@ class FrozenReviewTests(unittest.TestCase):
                 self.assertFalse(kept["decision"]["pauseListing"])
 
 
+    def test_each_frozen_branch_starts_with_fresh_supplier_replies(self):
+        from backend.memory_replay import FIRST_DAY, RATES, replay_close
+        from backend.review_model import propose_review
+        from backend.seller_review import SellerAnswer
+        from backend.stock_review import StockReviewSimulator
+
+        with TemporaryDirectory() as folder:
+            sim = StockReviewSimulator(sku="A", first_day=FIRST_DAY, initial_stock=24,
+                                       authorized_units=20, history_days=2, arm="context",
+                                       record_path=Path(folder) / "source.db", supplier=lambda *args: 0, **RATES)
+            for demand in (4, 5, 6):
+                initial = sim.run_day(demand=demand)
+            record, = initial.records_written
+            sim.history_days = 0
+
+            def fixtures():
+                acceptances = iter((12, 0))
+                return propose_review, lambda *args: next(acceptances), None
+
+            result = replay_close(sim, demand=8, target_ref=record["ref"], fixture_factory=fixtures,
+                                  seller_notice=SellerAnswer("standing_moq", 12))
+            for side in ("with_record", "without_record"):
+                review = result[side]
+                self.assertEqual((review["submitted_units"], review["accepted_units"]), (12, 12))
+
     def test_kept_branch_reproduces_the_ongoing_review_without_writing_or_contacting_its_supplier(self):
         from backend.memory_replay import RATES, replay_close
         from backend.stock_review import StockReviewSimulator
@@ -49,8 +74,8 @@ class FrozenReviewTests(unittest.TestCase):
             sim.model = LiveClient()
             fixture_model = lambda *_: {"records": [], "cited_records": []}
             supplier = lambda day, sku, units: units
-            replay = replay_close(sim, demand=6, target_ref=record["ref"], simulated_supplier=supplier,
-                                  offline_model=fixture_model)
+            replay = replay_close(sim, demand=6, target_ref=record["ref"],
+                                  fixture_factory=lambda: (fixture_model, supplier, None))
             self.assertEqual((sim.day, sim.stock), (date(2026, 12, 4), 10))
             self.assertEqual(sim.store.applicable(sim.run_id, sim.supplier_id, sim.sku, sim.day), [record])
             self.assertIsInstance(sim.model, LiveClient)
@@ -73,6 +98,12 @@ class MatchedOutcomeTests(unittest.TestCase):
         pair = matched_example("simple-moq")
         control, context = (pair["runs"][arm] for arm in ("control", "context"))
         self.assertNotEqual(control["run_id"], context["run_id"])
+        for run in pair["runs"].values():
+            for review in run["reviews"]:
+                for call in review["model_calls"]:
+                    self.assertEqual(call["input"]["run_id"], run["run_id"])
+                    for hidden_label in ("simple-moq", "control", "context"):
+                        self.assertNotIn(hidden_label, str(call["input"]))
         self.assertEqual(pair["status"], "Tie")
         self.assertEqual(pair["context_minus_control_profit_rm"], "0.00")
         for run, expected in ((control, [1, 12]), (context, [12])):
@@ -87,7 +118,7 @@ class MatchedOutcomeTests(unittest.TestCase):
             self.assertEqual(run["days"][1]["restock_orders"], 1)
         self.assertTrue(all(not r["records_supplied"] for r in control["reviews"]))
 
-    def test_run_retains_the_first_breach_after_its_next_window_recovers(self):
+    def test_run_retains_a_breach_when_the_next_window_has_no_orders(self):
         from backend.memory_outcomes import matched_example
 
         pair = matched_example("simple-guardrail")
@@ -95,8 +126,14 @@ class MatchedOutcomeTests(unittest.TestCase):
         for run in pair["runs"].values():
             windows = run["score"]["windows"]
             self.assertEqual([w["status"] for w in windows[:6]], ["Awaiting full window"] * 6)
+            first, second = run["reviews"][:2]
+            self.assertEqual((first["observation"]["demand_type"], first["observation"]["available_all_day"]),
+                             ("lower_bound", False))
+            self.assertEqual((first["demand_estimate"]["sample_count"], first["decision"]["orderQty"]), (0, 0))
+            self.assertTrue(second["observation"]["listing_paused"])
+            self.assertEqual(second["delivered_units"], 0)
             self.assertEqual([(w["non_fulfilled"], w["orders"], w["status"]) for w in windows[6:]],
-                             [(1, 10, "Breach"), (0, 10, "Within limit")])
+                             [(1, 10, "Breach"), (0, 0, "N/A — no orders")])
             self.assertEqual(run["days"][0]["lost_units_by_sku"], {"A": 11})
             self.assertEqual([o["units"] for o in run["failed_buyer_orders"]], [11])
             self.assertTrue(run["reviews"][0]["observation"]["stock_cancellation"])
@@ -119,6 +156,22 @@ class MatchedOutcomeTests(unittest.TestCase):
             self.assertEqual(fact["later_review_dates"], ["2026-12-03"])
             self.assertEqual(run["reviews"][1]["seller_relevance"], [])
             self.assertEqual([r["accepted_units"] for r in run["reviews"]], [15, None, 15])
+
+    def test_seller_can_request_a_cap_check_without_knowing_whether_one_exists(self):
+        from backend.memory_outcomes import matched_example
+
+        for scenario, expected_answer in (("simple-cap", "standing_cap"), ("simple-ordinary", "unknown")):
+            pair = matched_example(scenario)
+            for run in pair["runs"].values():
+                first_question = next((r for r in run["reviews"] if r["seller_questions"]), None)
+                self.assertIsNotNone(first_question, scenario)
+                call = first_question["model_calls"][0]["input"]
+                self.assertTrue(call["review_supplier_cap"])
+                self.assertIn("supplier_cap", call["question_options"])
+                self.assertEqual(first_question["seller_answers"][0]["kind"], expected_answer)
+                if expected_answer == "unknown":
+                    self.assertIsNone(first_question["seller_answers"][0]["units"])
+                    self.assertFalse(any(r["kind"] == "supplier_cap" for r in first_question["records_written"]))
 
     def test_report_retains_the_context_loss_and_the_decision_cost_components(self):
         from backend.memory_outcomes import matched_example

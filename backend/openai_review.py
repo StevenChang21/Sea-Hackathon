@@ -5,6 +5,8 @@ import json
 from openai import OpenAI
 from openai.types.responses import Response
 
+from backend.review_model import validate_proposal
+
 
 class OpenAIReviewModel:
     def __init__(self, model: str, *, client: OpenAI | None = None):
@@ -29,7 +31,4 @@ class OpenAIReviewModel:
 def parse_proposal(response: Response) -> dict:
     if response.status != "completed" or not response.output_text:
         raise ValueError("The review model did not return a completed JSON proposal.")
-    proposal = json.loads(response.output_text)
-    if not isinstance(proposal, dict):
-        raise ValueError("The review model must return a JSON object.")
-    return proposal
+    return validate_proposal(json.loads(response.output_text), require_fields=True)

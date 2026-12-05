@@ -28,6 +28,22 @@ Retain the previous minimum pending clarification. A purchase_approval authorize
 purchase. Python applies scope, dates, policy and permissions.""" + DEMAND_PROMPT
 
 
+def validate_proposal(output, *, require_fields=False):
+    """Local models may omit empty fields. A completed Responses proposal must include all three."""
+    if not isinstance(output, dict):
+        raise ValueError("The proposal must be a JSON object.")
+    if require_fields and not {"records", "cited_records", "question"} <= output.keys():
+        raise ValueError("The proposal requires records, cited_records and question fields.")
+    if not isinstance(output.get("records", []), list):
+        raise ValueError("Record proposals must be a list.")
+    refs = output.get("cited_records", [])
+    if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
+        raise ValueError("Cited Record versions must be a list of strings.")
+    if not isinstance(output.get("question"), (str, type(None))):
+        raise ValueError("A proposed question must be a single kind or null.")
+    return output
+
+
 def propose_review(prompt: str, context: dict) -> dict:
     """Offline reference model for reproducible reviews; accepts the same visible input as an AI."""
     output = {"records": [], "cited_records": [], "question": None}
