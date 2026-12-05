@@ -1,4 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
+import {reportUrl, staticReports} from "./reportMode.js";
+import {SavedOrderExport} from './OrderExport';
+import {offlineScore} from './offlineScore.js';
 
 const money = new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" });
 const rate = new Intl.NumberFormat("en-MY", { style: "percent", maximumFractionDigits: 3 });
@@ -6,22 +9,28 @@ const rate = new Intl.NumberFormat("en-MY", { style: "percent", maximumFractionD
 export default function RunScore() {
   const [score, setScore] = useState(null);
   const [error, setError] = useState("");
+  const [source,setSource] = useState("example-fixture");
   const [busy, setBusy] = useState(true);
   const input = useRef(null);
 
   async function load(file) {
     setBusy(true);
+    setSource(file ? "uploaded-run" : "example-fixture");
     setError("");
     try {
       let response;
       if (file) {
         const body = await file.text();
-        JSON.parse(body);
+        const saved = JSON.parse(body);
+        if (staticReports) {
+          setScore(offlineScore(saved));
+          return;
+        }
         response = await fetch("/api/evaluation/score", {
           method: "POST", headers: { "Content-Type": "application/json" }, body,
         });
       } else {
-        response = await fetch("/api/evaluation/example");
+        response = await fetch(reportUrl("example"));
       }
       if (!response.ok) {
         const { detail } = await response.json();
@@ -58,6 +67,7 @@ export default function RunScore() {
         event.target.value = "";
         if (file) load(file);
       }} />
+      {!busy && score && <SavedOrderExport score={score} source={source}/>}
       <button disabled={busy} onClick={() => load()}>Load example</button>
     </div></header>
     {busy && <p role="status">Scoring saved outcomes…</p>}
@@ -69,7 +79,8 @@ export default function RunScore() {
         <div><h2>Peak seven-day penalty</h2><b>{score.peak ? score.peak.points + " points" : "N/A"}</b>
           {score.peak && <p>First reached {score.peak.ending}</p>}</div>
       </section>
-      {score.missing_dates.length > 0 && <p role="status">Missing daily counts for {score.arm}: {score.missing_dates.join(", ")}.</p>}
+      {score.missing_dates.length > 0 && <details><summary>Daily counts unavailable on {score.missing_dates.length} {score.missing_dates.length === 1 ? 'date' : 'dates'}</summary>
+        <p>{score.missing_dates.join(', ')}</p><p>The CSV leaves unrecorded counts blank.</p></details>}
       <dl className="score-metrics">{metrics.map(([name, value]) =>
         <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
       <section aria-labelledby="window-title"><h2 id="window-title">Seven-day windows</h2>

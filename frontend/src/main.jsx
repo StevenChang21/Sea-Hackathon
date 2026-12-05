@@ -1,34 +1,50 @@
-import React, { useEffect, useState } from "react";
-import { createRoot } from "react-dom/client";
-import "./style.css";
-import RunScore from "./RunScore.jsx";
-import CampaignReplay from "./CampaignReplay.jsx";
-import Comparison from "./Comparison.jsx";
+import React, {useEffect, useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import Stockroom from './Stockroom';
+import ModelRoom from './ModelRoom';
+import Merchant from './Merchant';
+import {readSettings} from './settings';
+import './style.css';
 
-function App() {
-  const [status, setStatus] = useState("Checking API connection…");
-  useEffect(() => {
-    async function checkHealth() {
-      try {
-        const response = await fetch("/api/health");
-        const data = await response.json();
-        setStatus(response.ok && data.status === "ok" ? "API connected" : "API unavailable");
-      } catch {
-        setStatus("API unavailable");
-      }
-    }
-    checkHealth();
-  }, []);
+import Comparison from './Comparison';
+import RunScore from './RunScore';
+import CampaignReplay from './CampaignReplay';
+import PolicyTrace from './PolicyTrace';
+import './evaluation.css';
 
-  return <main className="mx-auto max-w-xl px-6 py-16">
-    <h1 className="text-3xl font-semibold">SEA Hackathon</h1>
-    <p role="status" className="mt-3 text-slate-600">{status}</p>
-    <a className="mt-6 block underline" href="/comparison">Compare all four arms</a>
-    <a className="mt-6 inline-block underline" href="/evaluation">Open single-run evaluation</a>
-    <a className="mt-3 block underline" href="/evaluation/replay">Open campaign decision replay</a>
-  </main>;
+const reports = [
+  {path:'/comparison', label:'Four-arm comparison', page:Comparison},
+  {path:'/evaluation', label:'Single-run score', page:RunScore},
+  {path:'/evaluation/replay', label:'Campaign replay', page:CampaignReplay},
+  {path:'/evaluation/policy', label:'Policy trace', page:PolicyTrace}
+];
+const initialPath = location.pathname.replace(/\/$/, '');
+if (reports.some(report => report.path === initialPath)) {
+  history.replaceState(null, '', '/' + location.search + (location.hash || '#' + initialPath));
 }
 
-const pages = { "/comparison": Comparison, "/evaluation": RunScore, "/evaluation/replay": CampaignReplay };
-const Page = pages[window.location.pathname.replace(/\/$/, "")] ?? App;
-createRoot(document.getElementById("root")).render(<Page />);
+function App() {
+  const [route, setRoute] = useState(location.hash);
+  useEffect(() => {
+    const navigate = () => {setRoute(location.hash); window.scrollTo(0,0);};
+    window.addEventListener('hashchange', navigate);
+    return () => window.removeEventListener('hashchange', navigate);
+  }, []);
+  const [settings,setSettings] = useState(readSettings);
+  const dashboard = route === '#/dashboard';
+  const model = route === '#/model';
+  const report = reports.find(item => '#' + item.path === route);
+  const ReportPage = report?.page;
+  const pageName = report?.label ?? (dashboard ? 'Management settings' : model ? 'Live comparison' : 'Inventory simulator');
+  useEffect(() => { document.title = pageName + ' · StockerAI'; }, [pageName]);
+  return <div className="workspace"><aside className="rail">
+    <a className="brand" href="#/" aria-label="StockerAI home"><img src="./stockerai.svg" width="34" height="34" alt=""/><b>StockerAI</b></a>
+    <nav aria-label="Workspace">{[['#/','Inventory','category',!model && !dashboard && !report],['#/model','Live comparison','chart',model],['#/dashboard','Management','setting',dashboard],['#/comparison','Evaluations','chart',Boolean(report)]].map(([href,label,icon,current])=>
+      <a key={href} href={href} aria-current={current?'page':undefined}><img src={'./nav-'+icon+'.svg'} alt=""/>{label}</a>)}</nav>
+    <div className="rail-footer"><strong>{settings.name || 'Seller Centre'}</strong><small>Malaysia · MYR</small></div>
+    </aside>
+    {report ? <div className="reports"><nav className="report-links" aria-label="Evaluation reports">
+      {reports.map(item=><a key={item.path} href={'#'+item.path} aria-current={item===report?'page':undefined}>{item.label}</a>)}
+    </nav><ReportPage/></div> : dashboard ? <Merchant settings={settings} onSave={setSettings}/> : model ? <ModelRoom settings={settings}/> : <Stockroom settings={settings}/>}</div>;
+}
+createRoot(document.getElementById('root')).render(<App/>);

@@ -1,5 +1,7 @@
 # SEA Hackathon
 
+[Open the inventory simulator](https://kedai-stockroom-sea-lab.lovableopossum5.chatgpt.site) or read the [seller scenarios and policy integration guide](scenarios/SELLER-SIMULATOR.md).
+
 ## Next-day delivery demo
 
 From the repository root with the backend environment active, open the measured scoreboard:
@@ -23,6 +25,8 @@ python -m backend.reproduce
 ```
 
 This recalculates the saved scores, builds the React screen, and opens the scoreboard and S3 decision replay together on a free local port. No API key is needed. Use `--json` for the same report without the browser or frontend build, or `--no-browser --port 8014` for a fixed local URL. On Windows activate the virtual environment with `.venv\Scripts\Activate.ps1`.
+
+In **Evaluations → Four-arm comparison**, the **Saved dataset** selector switches between the default report, measured registered-delivery baselines, and measured next-day baselines. Runs without control or context results show incomplete coverage.
 
 The included [saved fixture](backend/fixtures/comparison.json.gz) contains **60 synthetic run traces** for the three registered scenarios, four arms and five seeds. The scenario definitions are from commit `3a0b2796ea2cb429a67275cdb2f2dfc747c511f3`. The fixture tests the evaluation software. Its costs and orders are examples, not measured policy performance.
 
@@ -94,11 +98,13 @@ Start Vite in a second terminal.
 npm --prefix frontend run dev -- --host 127.0.0.1
 ```
 
-Open [the local frontend](http://127.0.0.1:5173). It displays “API connected” when Vite can reach FastAPI on port 8000. The [API docs](http://127.0.0.1:8000/docs) include the health endpoint.
+Open [the local frontend](http://127.0.0.1:5173). The simulator runs in the browser. FastAPI is optional for the baseline demo. The [API docs](http://127.0.0.1:8000/docs) include the health endpoint.
 
-The status check runs without credentials. For future OpenAI calls, set `OPENAI_API_KEY` in the backend process environment.
+The health endpoint runs without credentials. For future OpenAI calls, set `OPENAI_API_KEY` in the backend process environment.
 
-Build the frontend with `npm --prefix frontend run build`.
+Build the frontend with `npm --prefix frontend run build` for a FastAPI-backed deployment. For static hosting, use `npm --prefix frontend run build:static` with the backend dependencies installed. This exports the example evaluation responses alongside the app. In either build, Live comparison reads its decision endpoint from `frontend/public/model-config.json`.
+
+In Live comparison, use **Play replay** to review the cumulative cost curve and SKU decisions. The step selector advances one or seven trading days per tick. Speed changes playback time. The slider selects an individual day, and a configured model adds completed days to the same timeline.
 
 ## Score a single saved run
 

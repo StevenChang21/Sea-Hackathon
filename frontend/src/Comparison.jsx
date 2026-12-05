@@ -1,3 +1,5 @@
+import {SavedOrderExport} from './OrderExport';
+import {reportUrl} from "./reportMode.js";
 import React, { useEffect, useState } from "react";
 import { ReplayDecisions } from "./CampaignReplay.jsx";
 
@@ -13,15 +15,27 @@ const money = new Intl.NumberFormat("en-MY", {style: "currency", currency: "MYR"
 const percent = new Intl.NumberFormat("en-MY", {style: "percent", maximumFractionDigits: 1});
 
 export default function Comparison() {
+  const [dataset, setDataset] = useState("default");
+  const datasetPicker = <label>Saved dataset
+    <select value={dataset} onChange={event => setDataset(event.target.value)}>
+      <option value="default">Default comparison</option>
+      <option value="registered">Measured baselines · Registered delivery</option>
+      <option value="next-day">Measured baselines · Next-day delivery</option>
+    </select></label>;
+  return <DatasetReport key={dataset} dataset={dataset} picker={datasetPicker}/>;
+}
+
+function DatasetReport({dataset, picker}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [exportArm,setExportArm] = useState("deterministic");
   const [scenario, setScenario] = useState(opening);
   const [seed, setSeed] = useState(1);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/evaluation/comparison", {signal: controller.signal});
+        const response = await fetch(reportUrl("comparison", dataset), {signal: controller.signal});
         if (!response.ok) throw new Error("The saved comparison could not be loaded.");
         setData(await response.json());
       } catch (err) {
@@ -30,18 +44,21 @@ export default function Comparison() {
     }
     load();
     return () => controller.abort();
-  }, []);
+  }, [dataset]);
   if (!data) return <main className="evaluation"><h1>Stock decision comparison</h1>
+    {picker}
     <p role={error ? "alert" : "status"}>{error || "Calculating the comparison…"}</p></main>;
 
   const report = data.scenarios.find(item => item.id === scenario);
   const row = report.seeds.find(item => item.seed === seed);
+  const availableArms = arms.filter(arm => row.arms[arm].daily_orders);
+  const selectedArm = availableArms.includes(exportArm) ? exportArm : availableArms[0];
   return <main className="evaluation campaign-replay comparison">
     <header className="score-header"><div><h1>Stock decision comparison</h1>
       <p>{data.source === "fixture" ? "Test fixture · Synthetic outcomes for checking the scorer." : "Saved simulation outcomes"}
         {" · "}{data.delivery_timing === "next-day" ? "Next-day delivery for all SKUs" : "Registered delivery (5/7/10 days)"}
         {" · Base scenario "}<code>{data.scenario_revision.slice(0, 7)}</code></p></div>
-      <div className="score-actions"><label htmlFor="comparison-scenario">Scenario</label>
+      <div className="score-actions">{picker}<label htmlFor="comparison-scenario">Scenario</label>
       <select id="comparison-scenario" value={scenario} onChange={e => setScenario(e.target.value)}>
         {data.scenarios.map(item => <option key={item.id} value={item.id}>{names[item.id]}</option>)}
       </select><button onClick={() => { setScenario(opening); setSeed(1); }}>Reset</button></div>
@@ -67,7 +84,10 @@ export default function Comparison() {
       <div className="score-actions"><label htmlFor="comparison-seed">Inspect seed</label>
       <select id="comparison-seed" value={seed} onChange={e => setSeed(Number(e.target.value))}>
         {report.seeds.map(item => <option key={item.seed} value={item.seed}>{item.seed}</option>)}
-      </select></div></div>
+      </select>{selectedArm && <><label htmlFor="export-arm">Export arm</label>
+      <select id="export-arm" value={selectedArm} onChange={e=>setExportArm(e.target.value)}>
+        {availableArms.map(arm=><option key={arm}>{arm}</option>)}</select>
+      <SavedOrderExport score={row.arms[selectedArm]} source={data.source+'-'+data.delivery_timing}/></>}</div></div>
     {arms.map(arm => {
       const score = row.arms[arm];
       if (!score.issues.length && !score.missing_dates.length) return null;

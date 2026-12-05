@@ -109,6 +109,11 @@ def score_run(run: SavedRun) -> dict:
         scenario_id=run.scenario_id, arm=run.arm, seed=run.seed, start=start, end=end,
         status="Incomplete" if missing else status, known_breach=known_breach,
         missing_dates=sorted(missing), partial_costs=not all_days_recorded,
+        daily_orders={
+            d: {"total_orders": day.total_orders, "non_fulfilled_orders": day.non_fulfilled_orders}
+            for d, day in days.items()
+            if day.total_orders is not None or day.non_fulfilled_orders is not None
+        },
         order_cost=order_cost, holding_cost=holding_cost, lost_margin=lost_margin,
         total_cost=order_cost + holding_cost + lost_margin,
         downtime_minutes=downtime if all_days_recorded else None,

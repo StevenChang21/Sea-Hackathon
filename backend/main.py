@@ -1,16 +1,27 @@
+from typing import Literal
+
 from fastapi import FastAPI, HTTPException
 
+from .policy_trace import policy_trace
 from .scoring import EXAMPLE, SavedRun, score_run
 from .replay import router as replay_router
-from .comparison import SAMPLE as COMPARISON_SAMPLE, compare, read_suite
+from .comparison import ROOT, SAMPLE as COMPARISON_SAMPLE, compare, read_suite
+
+ComparisonDataset = Literal["default", "registered", "next-day"]
+COMPARISON_BUNDLES = {
+    "default": COMPARISON_SAMPLE,
+    "registered": ROOT / "runs" / "registered-baselines.json.gz",
+    "next-day": ROOT / "runs" / "next-day-baselines.json.gz",
+}
 
 app = FastAPI()
 app.include_router(replay_router)
+app.add_api_route("/api/evaluation/policy", policy_trace, methods=["GET"])
 
 
 @app.get("/api/evaluation/comparison")
-def example_comparison():
-    return compare(read_suite(COMPARISON_SAMPLE))
+def example_comparison(dataset: ComparisonDataset = "default"):
+    return compare(read_suite(COMPARISON_BUNDLES[dataset]))
 
 
 @app.get("/api/health")
