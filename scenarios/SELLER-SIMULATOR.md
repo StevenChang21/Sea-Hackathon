@@ -87,6 +87,25 @@ Use a server-side adapter for credentialed inference. Keep credentials out of th
 | `decisionEndpoint` | HTTPS POST endpoint for one SKU decision. A same-origin relative path also works when your host routes it to the backend. |
 | `modelAppUrl` | HTTPS link to a separately hosted model UI. Opens from the model page. |
 
-The decision endpoint receives JSON with `runId` and `observation` and returns JSON such as `{"orderQty":12}`. Each new run has its own ID. The observation contains date, SKU, visible stock, lead time, incoming units, per-SKU observed history and campaign dates. Each scenario makes three sequential requests per trading day, up to 561 calls for the full horizon. The engine applies supplier caps and computes scores locally. Model and fixed-policy scores are displayed through the same completed day. Stop interrupts the current request; Run model starts a fresh session.
+The comparison sends one JSON POST per SKU and trading day. An example request for the first SKU looks like this.
+
+```json
+{
+  "runId": "2bc1becc-5960-4d7c-afa6-788867dd19de",
+  "observation": {
+    "date": "2026-06-01", "sku": "A", "stock": 36, "leadDays": 5,
+    "inTransit": 0, "campaigns": [],
+    "history": [{"date":"2026-06-01","available":40,"sold":4,"paused":false}],
+    "orderLimits": {
+      "minimum": 8, "cap": 120, "remaining": 35, "paused": false,
+      "maxUnits": 30, "ordersEnabled": true, "holdPaused": true
+    }
+  }
+}
+```
+
+Return HTTP 200 and JSON such as `{"orderQty":12}`. Use a nonnegative whole number for the proposed units. StockerAI applies the saved sizing factor, SKU minimum, supplier cap and remaining daily allowance before receiving stock in a later turn. The model receives a fresh run ID per comparison. Keep per-SKU memory scoped to both `runId` and `observation.sku`.
+
+The configured endpoint handles up to 561 sequential decisions per full run. Each decision has a 60-second timeout. Stopping the run cancels the in-flight request. Playback uses already computed days. Configure a separate decision service when you add the model. The FastAPI evaluation endpoints score saved outcomes and serve recorded comparisons.
 
 For an external endpoint, allow the published site origin in CORS, including POST and the Content-Type header. Keep inference credentials on the server. Visitors can initiate runs from this public page, so configure the model service's usage limits before enabling it.

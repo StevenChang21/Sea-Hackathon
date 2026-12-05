@@ -1,23 +1,81 @@
-import React, {useState, useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {sellers} from './sellers';
 import {makeWorld, policies, simulate} from './simulation';
 import {modelUrl, remotePolicy} from './model';
+import {CostChart, DemandChart} from './Charts';
+import './comparison.css';
 
-import {DemandChart} from './Charts';
+const money = new Intl.NumberFormat('en-MY', {style:'currency', currency:'MYR'});
+const dateFormat = new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short', timeZone:'UTC'});
+const formatDate = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
+const chartEntries = [['baseline',{label:'Fixed reorder baseline'}], ['model',{label:'Agentic model'}]];
 
-const money = new Intl.NumberFormat('en-MY',{style:'currency',currency:'MYR'});
 function PolicyPanel({name,day,seller,empty,target}) {
-  return <section className="policy-panel"><h2>{name}</h2><div className="policy-cost"><small>Cumulative cost</small><strong>{day?money.format(day.cost):'—'}</strong></div>
-    <dl><div><dt>Stockout SKU-days</dt><dd>{day?.downtime??'—'}</dd></div><div><dt>Units ordered</dt><dd>{day?.ordered??'—'}</dd></div></dl>
-    {day && <DemandChart day={day} target={target}/>}
-    {day ? <table><caption>Decisions · {day.date}</caption><thead><tr><th>SKU</th><th>Sold</th><th>Proposed</th><th>Ordered</th></tr></thead>
-      <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]}</th><td>{r.sold}</td><td>{r.proposed}</td><td>{r.order}<small>{r.reason}</small></td></tr>)}</tbody></table> : <p>{empty}</p>}</section>;
+  return <section className="policy-panel"><h2>{name}</h2>
+    {day ? <><div className="policy-cost"><small>Cumulative cost</small><strong>{money.format(day.cost)}</strong></div>
+    <dl><div><dt>Stockout SKU-days</dt><dd>{day.downtime}</dd></div><div><dt>Units ordered</dt><dd>{day.ordered}</dd></div></dl>
+    <DemandChart day={day} target={target}/>
+    <div className="scroll"><table><caption>Decisions · {formatDate(day.date)}</caption><thead><tr><th>SKU</th><th>Sold</th><th>Proposed</th><th>Ordered</th></tr></thead>
+    <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]}</th><td>{r.sold}</td><td>{r.proposed}</td><td>{r.order}<small>{r.reason}</small></td></tr>)}</tbody></table></div></> : <p>{empty}</p>}</section>;
 }
+
+function ComparisonReplay({baseline,modelDays,running,seller,target}) {
+  const count = modelDays === null ? baseline.length : modelDays.length;
+  const last = count - 1;
+  const [cursor,setCursor] = useState(modelDays === null ? last : 0);
+  const [playing,setPlaying] = useState(running);
+  const [stride,setStride] = useState(1);
+  const [speed,setSpeed] = useState(1);
+  const next = Math.min(cursor + stride,last);
+  const waiting = running && cursor + stride > last;
+  const atEnd = cursor >= last;
+  const day = count > 0 ? baseline[cursor] : null;
+  const increment = stride === 1 ? 'day' : 'week';
+
+  useEffect(() => {
+    if (!playing || waiting) return;
+    if (atEnd) {setPlaying(false); return;}
+    const timer = setTimeout(()=>setCursor(next),1000 / speed);
+    return () => clearTimeout(timer);
+  }, [playing,waiting,atEnd,next,speed]);
+
+  function seek(index) {
+    setPlaying(false);
+    setCursor(index);
+  }
+  function togglePlayback() {
+    if (!playing && cursor === last && !running) setCursor(0);
+    setPlaying(value=>!value);
+  }
+
+  return <><section className="panel replay-panel" aria-labelledby="replay-title">
+    <div className="replay-header"><h2 id="replay-title">Cumulative inventory cost</h2>
+      {day && <div className="replay-date"><strong>{formatDate(day.date)}</strong><span>Day {cursor+1} of {baseline.length}</span></div>}</div>
+    {day ? <><CostChart runs={{baseline,model:modelDays}} entries={modelDays===null?chartEntries.slice(0,1):chartEntries} selected={modelDays===null?'baseline':'model'} step={cursor} formatDate={formatDate}/>
+      <div className="replay-track"><input type="range" aria-label="Replay day" aria-valuetext={'Day '+(cursor+1)+', '+formatDate(day.date)} min="1" max={count} value={cursor+1} disabled={count<2} onChange={e=>seek(Number(e.target.value)-1)}/>
+      <div className="axis"><span>{formatDate(baseline[0].date)}</span><span>{formatDate(baseline[last].date)}</span></div></div>
+      <div className="replay-controls"><div className="transport">
+        <button type="button" aria-label={'Previous '+increment} onClick={()=>seek(Math.max(0,cursor-stride))} disabled={cursor===0}>Back</button>
+        <button type="button" className="primary" onClick={togglePlayback} disabled={count<2 && !running}>{playing?'Pause':'Play replay'}</button>
+        <button type="button" aria-label={'Next '+increment} onClick={()=>seek(next)} disabled={cursor>=last}>Next</button>
+      </div><div className="replay-options"><label>Step<select aria-label="Replay step" value={stride} onChange={e=>setStride(Number(e.target.value))}><option value="1">Daily</option><option value="7">Weekly</option></select></label>
+      <label>Speed<select aria-label="Playback speed" value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[0.5,1,2,4].map(rate=><option key={rate} value={rate}>{rate}×</option>)}</select></label></div></div>
+    </> : <p>{running?'Waiting for the first model day.':'No completed model days to replay.'}</p>}
+  </section><div className={modelDays===null ? "baseline-detail" : "policy-pair"}>
+    <PolicyPanel name="Fixed reorder baseline" day={day} seller={seller} target={target} empty="Waiting for the first comparison day."/>
+    {modelDays!==null && <PolicyPanel name="Agentic model" day={modelDays?.[cursor]} seller={seller} target={target} empty="Waiting for the first completed model day."/>}
+  </div></>;
+}
+
 export default function ModelRoom({settings}) {
-  const [config,setConfig] = useState(null), [shop,setShop] = useState(settings.seller), [seed,setSeed] = useState(1);
-  const [progress,setProgress] = useState(null), [status,setStatus] = useState('Ready'), [error,setError] = useState('');
+  const [shop,setShop] = useState(settings.seller), [seed,setSeed] = useState(1);
+  const [config,setConfig] = useState(null), [configError,setConfigError] = useState('');
+  const [baseline,setBaseline] = useState(null), [modelDays,setModelDays] = useState(null);
+  const [runId,setRunId] = useState(0), [status,setStatus] = useState('Ready'), [error,setError] = useState('');
   const active = useRef(null);
   const seller = sellers[shop];
+  const running = status==='Running';
+
   useEffect(() => {
     const load = new AbortController();
     async function configure() {
@@ -26,47 +84,47 @@ export default function ModelRoom({settings}) {
         if (!response.ok) throw Error('Model configuration unavailable');
         const data = await response.json();
         setConfig({endpoint:modelUrl(data.decisionEndpoint,location.origin), app:modelUrl(data.modelAppUrl,location.origin)});
-      } catch(e) {if (!load.signal.aborted) setError(e.message);}
+      } catch(e) {if (!load.signal.aborted) setConfigError(e.message);}
     }
     configure();
     return () => {load.abort(); active.current?.abort();};
   }, []);
-  function reset() {
-    active.current?.abort(); active.current=null;
-    setProgress(null); setStatus('Ready'); if(config) setError('');
-  }
+
+  useEffect(() => {
+    let current = true;
+    setBaseline(null); setModelDays(null); setStatus('Ready'); setError('');
+    simulate(seller.fixture,makeWorld(seller.fixture,seed),policies.fixed,undefined,settings)
+      .then(days=>{if(current) setBaseline(days);})
+      .catch(e=>{if(current) setError(e.message);});
+    return () => {current=false;};
+  }, [seller,seed,settings]);
+
   async function run() {
-    reset();
+    if (!config?.endpoint || active.current) return;
     const control = new AbortController();
     active.current = control;
-    setStatus('Running');
+    setModelDays([]); setRunId(id=>id+1); setStatus('Running'); setError('');
     try {
-      const world = makeWorld(seller.fixture,seed);
-      const baseline = await simulate(seller.fixture,world,policies.fixed,undefined,settings);
-      if(config.endpoint) {
-        await simulate(seller.fixture,world,remotePolicy(config.endpoint,control.signal,settings),(day,index)=>{
-          if (!control.signal.aborted) setProgress({day,baseline:baseline[index],index,total:world.length});
-        },settings);
-      } else {
-        for (const [index,day] of baseline.entries()) {
-          if(control.signal.aborted) return;
-          setProgress({day:null,baseline:day,index,total:world.length});
-          if(index<baseline.length-1) await new Promise(resolve=>setTimeout(resolve,850));
-        }
-      }
+      await simulate(seller.fixture,makeWorld(seller.fixture,seed),remotePolicy(config.endpoint,control.signal,settings),day=>{
+        if (!control.signal.aborted) setModelDays(days=>[...days,day]);
+      },settings);
       if (!control.signal.aborted) setStatus('Complete');
     } catch(e) {if(!control.signal.aborted) {setError(e.message);setStatus('Interrupted');}}
     finally {if(active.current===control) active.current=null;}
   }
-  const running = status==='Running';
+  function stop() {
+    active.current?.abort();
+    active.current=null;
+    setStatus('Stopped');
+  }
   return <main className="compare"><div className="page-title"><div><h1>Live comparison</h1><p>{seller.name} · {seller.place} · {seller.scenario}</p></div></div>
-    <section className="panel toolbar"><label>Seller<select value={shop} disabled={running} onChange={e=>{reset();setShop(+e.target.value);}}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name} · {s.category}</option>)}</select></label>
-      <label>Replay seed<select value={seed} disabled={running} onChange={e=>{reset();setSeed(+e.target.value);}}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
-      <div className="control">{running ? <button onClick={()=>{active.current?.abort();setStatus('Stopped');}}>Stop run</button> : <button className="primary" disabled={!config} onClick={run}>{config?.endpoint?'Run comparison':'Play baseline preview'}</button>}</div></section>
-    {error && <p role="alert">{error}</p>}
-    <p className="policy-note">Model settings · {settings.level} · {settings.maxUnits} units per order · Paused listings {settings.holdPaused?"held":"eligible"} · <a href="#/dashboard">Edit settings</a></p><div className="comparison-clock"><strong>{seller.scenario}</strong><span role="status">{status} · {progress?'Day '+(progress.index+1)+' / '+progress.total+' · '+progress.baseline.date:'Day 0'}</span></div>
-    <div className="policy-pair"><PolicyPanel target={settings.fillTarget} name="Fixed reorder baseline" day={progress?.baseline} seller={seller} empty="Start a run to see the baseline decisions."/>
-      <PolicyPanel target={settings.fillTarget} name="Agentic model" day={progress?.day} seller={seller} empty={config?.endpoint?'Waiting for the first completed model day.':'Awaiting model connection. The baseline can be previewed independently.'}/></div>
+    <section className="panel toolbar"><label>Seller<select value={shop} disabled={running} onChange={e=>setShop(+e.target.value)}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name} · {s.category}</option>)}</select></label>
+      <label>Replay seed<select value={seed} disabled={running} onChange={e=>setSeed(+e.target.value)}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
+      <div className="control"><span role="status">{modelDays===null?'Baseline preview':status+' · '+modelDays.length+' of '+baseline.length+' days'}</span>
+        {config?.endpoint && (running ? <button onClick={stop}>Stop run</button> : <button className="primary" disabled={!baseline} onClick={run}>{modelDays===null?'Run comparison':'New comparison'}</button>)}</div></section>
+    {(error || configError) && <p role="alert">{error || configError}</p>}
+    {baseline && <ComparisonReplay key={shop+'-'+seed+'-'+runId} baseline={baseline} modelDays={modelDays} running={running} seller={seller} target={settings.fillTarget}/>}
+    <p className="policy-note">Order sizing · {settings.level} · {settings.maxUnits} units per order · Paused listings {settings.holdPaused?'held':'eligible'} · <a href="#/dashboard">Edit settings</a></p>
     {config?.app && <p><a className="action" href={config.app} target="_blank" rel="noreferrer">Open model app</a></p>}
-    <details><summary>Connect the model</summary><p>Set <code>decisionEndpoint</code> in <code>frontend/public/model-config.json</code> to your decision API and publish the updated configuration. Each completed model day updates both panels together.</p></details></main>;
+    <details><summary>{config?.endpoint ? 'Model connection' : 'Connect a model for side-by-side results'}</summary><p>Set <code>decisionEndpoint</code> in <code>frontend/public/model-config.json</code> to your decision API and publish the updated configuration. Each completed model day becomes available for replay.</p></details></main>;
 }

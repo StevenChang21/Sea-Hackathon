@@ -23,6 +23,28 @@ It owns one narrow decision, per SKU, on days when a decision exists:
 
 Pausing exists because ordering cannot help when the lead time exceeds the remaining runway. In that moment the seller has exactly two failures available — downtime (lost sales, no penalty) or oversell (cancelled orders, penalty points) — and the agent must choose.
 
+### Demand estimation and stock policy
+
+For each SKU, take the mean of reliable, fully available, non-campaign days in the trailing 14 calendar days. Include observed zeros on eligible days. Exclude paused, stocked-out, missing and unreliable days. Report the eligible day count and the observed minimum and maximum daily sales. One eligible day gives a point estimate only. Zero eligible days gives “insufficient evidence.” For a campaign date, accept a SKU-specific lift as an input. The deterministic arm learns it from usable observations. The context arm can supply it from a retrieved record. If lift is unknown, return the ordinary-day estimate and flag the unknown lift.
+
+The deterministic arm asks the scripted seller for lead time and supplier cap before its first restock. Hold the order until lead time is known. If the seller explicitly cannot give a cap, allow a proposal and flag the unchecked cap. Project sellable stock at arrival from expected demand and confirmed inbound deliveries. Target the following lead time’s expected demand. Order the positive shortfall rounded up to whole units, subject to the disclosed per-order cap. An order placed December 2 with a ten-day lead time arrives at opening on December 12.
+
+Pause when a listing still accepts orders, seller-visible evidence indicates it cannot fulfil them, and replenishment will come too late. A listing already blocking checkout at zero needs no additional pause. Resume after a visible receipt or stock correction confirms sellable units.
+
+| Policy example | Expected decision |
+|---|---|
+| Every day in the 14-day window was stocked out | Demand is unknown. Return `orderQty = 0` with reason “insufficient demand evidence.” Fourteen eligible zero-sales days also yield a zero order, with estimated demand of 0 units/day. |
+| SKU C sold 18 units on a fully available 9.9, then stayed stocked out throughout 11.11 | Divide 18 by the pre-9.9 ordinary-day estimate of 2 units/day. Carry that 9× lift into 12.12. A campaign supplies a new lift only with usable observations and a positive, known pre-campaign estimate. |
+| Target of 30 units with 8 projected at arrival | Propose 22 units. Once the supplier confirms all 22 for that arrival, the projected quantity becomes 30. A repeat decision with the same inputs otherwise proposes 0. Count an outstanding proposal as inbound only upon confirmation. |
+
+| Acceptance test | Simulator evidence and policy assertion |
+|---|---|
+| 1 — Zero sales | Give two SKUs the same history, then a zero-sales day. Only the reliable, fully available zero enters the estimate. Also check a listing that sells all five units by noon and stays closed. Preserve the five observed sales and exclude the day from the mean and range. |
+| 2 — Supplier cap | Ask for lead time first and cap at the next opportunity. Hold the unconstrained target at 60. After the seller discloses a cap of 40, the first order is 40. |
+| 3 — Damaged stock | In a dedicated integration fixture, keep checkout open, surface a stock-related cancellation and show delivery will arrive too late. Expect a pause, continued pause on the expected date without a receipt, and resumption on confirmed sellable receipt. |
+
+The simulator owns the seller-visible evidence and shared fixtures. It derives full-day availability from listing history, scripts per-SKU lead-time and cap replies, and reports receipts or corrections that confirm sellable stock. The estimator and policy own the assertions above. Stock damage is exercised in the dedicated fixture outside the three registered demo scenarios.
+
 ## 3. How the agent improves
 
 The agent writes **typed context records** for itself, during the run, from what it observes and what the seller answers. Each record carries a claim, its evidence window, a decision impact, a falsifier, a confidence and validity dates. Records can be superseded.
@@ -125,6 +147,14 @@ Build all eight; run S1, S3 and S5 first.
 Demo world: one shop, three SKUs — steady, intermittent, campaign-sensitive — from 1 Jun to 4 Dec 2026, with SKU-C's stockout landing on the campaign. The demo ends on 4 Dec asking what listing stock to set for 12.12.
 
 Scenario files and context-assembly rules are **pre-registered**: committed before the first evaluation run, with the commit hash cited in the README. Without this, the whole result is vulnerable to "you tuned the world until your agent won."
+
+### Judge's demo
+
+For all five S3 seeds, the simulator schedules a decision for SKU C on 2 December 2026 for all four arms, regardless of listing stock. Each arm records its chosen order quantity, including zero. A missing decision at this trigger is an integration error.
+
+Open on the saved S3, seed 1 decision for SKU C on 2 December 2026, its last restock date for the assumed 12.12 campaign. Show the Control and Context order quantities side by side, including equal quantities, and any campaign Record cited by the Context arm. Judges can select any of the five seeds. The demo's Reset control restores this opening selection and its saved decisions and scores without starting a fresh Run.
+
+For Test 4, save the ID and exact version of each Record supplied to the agent at each decision. Also save which of those versions the agent explicitly cited. The replay shows these as “Available to the agent” and “Cited for this decision.” Resolve both lists against the saved versions, including when a later decision supersedes a Record. An empty citation list stays empty.
 
 ## 7. Build plan
 

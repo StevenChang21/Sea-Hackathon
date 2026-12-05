@@ -2,6 +2,80 @@
 
 [Open the inventory simulator](https://kedai-stockroom-sea-lab.lovableopossum5.chatgpt.site) or read the [seller scenarios and policy integration guide](scenarios/SELLER-SIMULATOR.md).
 
+## Next-day delivery demo
+
+From the repository root with the backend environment active, open the measured scoreboard:
+
+```sh
+python -m backend.reproduce --bundle runs/next-day-baselines.json.gz
+```
+
+This bundle contains 30 baseline runs across S1, S3 and S5. Every SKU has a known one-day lead time. The deterministic policy asks for the SKU's supplier cap and receives the answer at the next review. Both arms share the same seeded demand and default simulator order limits. The scenarios end on 4 December. In S3 seed 1, both arms ordered zero units of SKU C on 2 December. The deterministic cost was RM31,950.35, including RM30,136 in lost margin. The oracle cost was RM1,914.25. Customer-order counts and exact downtime minutes are pending.
+
+To regenerate the bundle, fetch Evan's simulator branch if needed (`git fetch origin "part-1-(Evan)"`), then run `python -m backend.next_day_baselines --output next-day-new.json.gz`. This uses simulator commit `5dc8dbc3e1eb7147c0b9e5ba5373b43bb3e3941b`, checks each opening receipt against the previous day's accepted order, and verifies costs against the simulator. Each decision records the accepted quantity and the units received at opening. The original scenario JSON files supply demand and cost parameters.
+
+For the full four-arm handoff, add `--delivery-timing next-day` to `backend.collect_runs --runner` below. The runner receives a scenario with the one-day lead time, must disclose that timing to both model arms, and must return `delivery_timing: "next-day"` on each run. The comparison checks this field before pairing runs. Older bundles default to registered timing.
+
+## Reproduce the four-arm comparison
+
+Activate the Python environment and install the backend and locked frontend dependencies once using the setup below. From the repository root, run:
+
+```sh
+python -m backend.reproduce
+```
+
+This recalculates the saved scores, builds the React screen, and opens the scoreboard and S3 decision replay together on a free local port. No API key is needed. Use `--json` for the same report without the browser or frontend build, or `--no-browser --port 8014` for a fixed local URL. On Windows activate the virtual environment with `.venv\Scripts\Activate.ps1`.
+
+In **Evaluations → Four-arm comparison**, the **Saved dataset** selector switches between the default report, measured registered-delivery baselines, and measured next-day baselines. Runs without control or context results show incomplete coverage.
+
+The included [saved fixture](backend/fixtures/comparison.json.gz) contains **60 synthetic run traces** for the three registered scenarios, four arms and five seeds. The scenario definitions are from commit `3a0b2796ea2cb429a67275cdb2f2dfc747c511f3`. The fixture tests the evaluation software. Its costs and orders are examples, not measured policy performance.
+
+The S3 fixture gives RM500 control, RM440 context and RM400 oracle across four eligible seeds: 60% gap closed. The remaining seed breaches the limit. S1 exercises a zero denominator. S5 exercises a negative result and a missing date. Select a scenario and seed to inspect costs and eligibility. Reset returns to S3, seed 1 and the 2 December decision. All views use the same in-memory report.
+
+### Saved runs and fresh runs
+
+To inspect the **30 original baseline runs with 5/7/10-day delivery** across S1, S3 and S5, use the saved suite:
+
+```sh
+python -m backend.reproduce --bundle runs/registered-baselines.json.gz
+```
+
+Each of the five seeds per scenario includes deterministic and oracle decisions on the same generated world. The suite uses simulator revision `eed8877123e454c87418684a1197a5d49c072d52` and its default order settings. Each day the deterministic arm uses opening stock and prior completed sales. A scripted seller reply becomes available at the next daily review for that SKU. Each run carries the SHA-256 hash of its world for matching future arms. Fulfilment counts and exact downtime minutes are unavailable throughout the suite.
+
+To open the original **S3, seed 1 baseline demo with 5/7/10-day delivery**, run:
+
+```sh
+python -m backend.reproduce --bundle runs/S3-seed-1-comparison.json.gz
+```
+
+The deterministic arm costs **RM8,972.70** and the oracle costs **RM2,147.05**. Their 2 December orders for SKU C are **2** and **0** units respectively. Reset reopens this seed. Control and context are pending. The simulator records daily stockout flags but does not capture exact downtime minutes or distinct customer-order counts, so those metrics and the eligibility comparison are unavailable.
+
+The [decision traces](runs/S3-seed-1-baselines-9c31b7c1.json) record the simulator revision and world hash. The [scoring bundle](runs/S3-seed-1-comparison.json.gz) pairs those decisions with daily closing stock, accepted supplier orders and lost units from the same world. Add `--json` to inspect the recalculated scores without opening a browser.
+
+Pass a team's captured suite with `python -m backend.reproduce --bundle my-runs.json.gz`. A suite contains `source` (`fixture` or `saved-run`), `scenario_revision`, and `runs`. Each run extends the [single-run input](backend/fixtures/test-6.json) with a shared `world_id` for the underlying scenario/seed demand and a chronological `decisions` list. Include an explicit zero order when an arm decides to hold. The scorer derives the replay from these entries.
+
+For control and context, capture the visible inputs actually passed to the decision at the time: listing stock, observed units sold, pause state, an ordered suffix of that arm's earlier entries, and available record versions. Store explicitly cited references on the decision. The collector's [fixture producer](backend/collect_runs.py) illustrates the exact wire format. The reader checks matched world IDs and decision points, the allowed model-input fields and the arm's prior history. The producer owns the isolation of its actual model calls and must log the actual inputs. Supply a world ID derived from the simulated world before policy actions change observations.
+
+To collect **fresh runs**, supply the simulator owner's Python callable through the separate collector. It receives the registered scenario configuration, seed and arm, and returns one captured run. The team model runner and any credentials it requires are separate prerequisites for this command:
+
+```sh
+python -m backend.collect_runs --runner your_module:run_arm --output my-runs.json.gz
+```
+
+To exercise the same collector now with synthetic outcomes, use `python -m backend.collect_runs --fixture --output scratch-fixture.json.gz`. Always choose a new output filename. Both compressed and plain JSON are supported.
+
+### Oracle arm
+
+For the registered Stage 1 scenarios, call `policy.oracle.plan_oracle(scenario, world, decision_points)` once per seed with the simulator's complete `makeWorld` output. Pass the same `(ISO date, SKU ID)` decision points used by the other arms, or omit them for daily decisions on every SKU. Use each returned row's `orderQty` on its date and SKU. Give the hidden world only to the oracle. The simulator owns outcomes and fulfilment counts.
+
+The oracle minimizes lost margin, supplier order fees and closing-stock holding costs through the last scored day. It starts with the registered stock, applies the supplier cap per order, posts deliveries at opening after the configured lead time, and honors the simulator's default block on orders and sales during a forced pause. The registered caps fit within the default shop-wide limit. Custom seller settings that tighten these limits require a matching optimizer. S3 ends on 4 December, so a 2 December order for SKU C cannot earn credit for 12.12.
+
+To inspect the decisions from an exported world locally, pipe its JSON array into the CLI. For example, in PowerShell:
+
+```powershell
+Get-Content -Raw world.json | python -m policy.oracle --scenario scenarios/S3-campaign-transfer.json
+```
+
 ## Local development
 
 The development stack was tested with Python 3.14 and Node.js 26. From the repository root, install the dependencies once.
@@ -26,6 +100,51 @@ npm --prefix frontend run dev -- --host 127.0.0.1
 
 Open [the local frontend](http://127.0.0.1:5173). The simulator runs in the browser. FastAPI is optional for the baseline demo. The [API docs](http://127.0.0.1:8000/docs) include the health endpoint.
 
-The status check runs without credentials. For future OpenAI calls, set `OPENAI_API_KEY` in the backend process environment.
+The health endpoint runs without credentials. For future OpenAI calls, set `OPENAI_API_KEY` in the backend process environment.
 
-Build the frontend with `npm --prefix frontend run build`.
+Build the frontend with `npm --prefix frontend run build` for a FastAPI-backed deployment. For static hosting, use `npm --prefix frontend run build:static` with the backend dependencies installed. This exports the example evaluation responses alongside the app. In either build, Live comparison reads its decision endpoint from `frontend/public/model-config.json`.
+
+In Live comparison, use **Play replay** to review the cumulative cost curve and SKU decisions. The step selector advances one or seven trading days per tick. Speed changes playback time. The slider selects an individual day, and a configured model adds completed days to the same timeline.
+
+## Score a single saved run
+
+With FastAPI and Vite running, open [Single-run evaluation](http://127.0.0.1:5173/evaluation).
+The screen opens an eight-day Test 6 fixture. Use **Open saved run** to score a
+local JSON file, or **Load example** to restore the fixture. Both the example and
+uploads use the same scorer without a model or API key.
+
+The [example input](backend/fixtures/test-6.json) is the simulator handoff.
+Provide the scenario ID, arm, seed, and one shop-wide outcome per calendar date.
+The three registered scenario IDs use their full configured horizon. The reserved
+`test-6` fixture uses eight days and the S1 cost and marketplace rules.
+
+| Daily field | Unit |
+| --- | --- |
+| `total_orders`, `non_fulfilled_orders` | Counts of distinct customer orders, including each multi-unit order once |
+| `restock_orders` | Number of supplier orders placed that day |
+| `closing_stock_units` | Units held across SKUs at daily close, for the holding cost |
+| `lost_units_by_sku` | Lost units by SKU ID, valued at each SKU's configured margin |
+| `listing_downtime_minutes` | Sum of unavailable listing minutes across SKUs |
+
+For the example, the expected cost is RM20 for one restock + RM2 for 40 unit-days
++ RM40 lost margin = **RM62**, with two SKU-hours of downtime. On 7 June the
+rolling count is 1/10, a breach worth one point. On 8 June it is 0/10. The run
+retains its breach. Missing dates or order counts make the run incomplete.
+
+Run the API acceptance tests from the repository root in the backend environment:
+
+```sh
+python -m unittest discover -s backend/tests -v
+```
+
+## Replay the S3 reorder decision
+
+Open [Campaign decision replay](http://127.0.0.1:5173/evaluation/replay) with the same two development servers. It opens on seed 1, SKU C, 2 December 2026. Switch seeds to inspect a tie or a zero order. Reset returns to the opening decision from the already-loaded data. The included five-seed sample is illustrative.
+
+For the agent handoff, point the backend environment variable `S3_REPLAY_FILE` at a saved JSON file matching the [sample decision slice](backend/fixtures/campaign-replay.json). Use `source: "saved-run"` for actual captured runs. Supply the scenario ID, date, SKU and a decision for each registered arm and seed. Each decision carries:
+
+- `orderQty`, including an explicit zero.
+- `available_records`, the ID, version and claim of each record **as supplied at decision time**.
+- `cited_records`, the ID and version of each record explicitly cited in that decision. Supply an empty list for no citations.
+
+The browser reads the bundle from `GET /api/evaluation/replay`. Missing decisions appear as integration errors for the affected seed. A citation must match a supplied version in the same decision. The replay needs no model credentials.

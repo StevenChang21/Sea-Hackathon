@@ -17,8 +17,12 @@ _Avoid_: Sales, actual sales, recorded sales
 _Avoid_: Missing data, truncated demand, hidden demand
 
 **Demand estimate**:
-A point value and an interval for **Demand** over a stated window, produced by the estimator.
+A point value for **Demand** over a stated window, accompanied by an **Observed range** when enough eligible observations exist.
 _Avoid_: Forecast, prediction, projection
+
+**Observed range**:
+The lowest and highest daily **Observed sales** among the eligible observations for a SKU.
+_Avoid_: Confidence interval, prediction interval
 
 **Campaign**:
 A marketplace-wide promotional event that lifts **Demand** on and around its date. Dates are assumptions, not published facts.

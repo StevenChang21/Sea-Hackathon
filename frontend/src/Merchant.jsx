@@ -1,9 +1,10 @@
-import React,{useState} from 'react';
+import React,{useRef,useState} from 'react';
 import {defaults,factors,normalize,orderDecision} from './settings';
 import {sellers} from './sellers';
 
 export default function Merchant({settings,onSave}) {
   const [draft,setDraft]=useState(settings),[notice,setNotice]=useState('');
+  const minimumFields=useRef(null);
   const seller=sellers[draft.seller];
   const {fixture}=seller;
   const [previewSku,setPreviewSku]=useState('A'),[proposal,setProposal]=useState(20);
@@ -11,6 +12,15 @@ export default function Merchant({settings,onSave}) {
   const preview=orderDecision(Number(proposal),draft,{minimum:mins[previewSku] ?? 1,
     cap:fixture.seller.supplier_cap[previewSku],remaining:draft.dailyLimit,paused:false},factors[draft.level]);
   const change = (key,value) => {setDraft({...draft,[key]:value});setNotice('');};
+  function changeSeller(event) {
+    const invalid=minimumFields.current.querySelector('input:invalid');
+    if (invalid) {
+      invalid.reportValidity();
+      setNotice('Correct this seller’s supplier minimum before switching sellers.');
+      return;
+    }
+    change('seller',Number(event.target.value));
+  }
   function save(event) {
     event.preventDefault();
     const next=normalize({...draft,name:draft.name.trim(),maxUnits:Number(draft.maxUnits)});
@@ -19,13 +29,13 @@ export default function Merchant({settings,onSave}) {
   }
   return <main className="merchant"><div className="page-title"><div><h1>Management settings</h1><p>{seller.name} · {seller.place}</p></div><a href="#/model">Open live comparison</a></div>
     <div className="merchant-layout"><form onSubmit={save}><section><h2>Seller preferences</h2><div className="field-row"><label>Display name<input maxLength="40" value={draft.name} onChange={e=>change('name',e.target.value)} placeholder="Your name"/></label>
-    <label>Default seller<select value={draft.seller} onChange={e=>change('seller',+e.target.value)}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name}</option>)}</select></label></div></section>
+    <label>Default seller<select value={draft.seller} onChange={changeSeller}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name}</option>)}</select></label></div></section>
     <section><h2>Model order sizing</h2><fieldset aria-label="Order sizing">{Object.entries(factors).map(([level,factor])=><label className="radio-line" key={level}><input type="radio" name="level" checked={draft.level===level} onChange={()=>change('level',level)}/><b>{level}</b><span>{factor*100}% of proposal</span></label>)}</fieldset></section>
     <section><h2>Order guardrails</h2>
     <label className="check-line"><input type="checkbox" checked={draft.ordersEnabled} onChange={e=>change('ordersEnabled',e.target.checked)}/>Enable replenishment orders</label>
     <label>Daily order limit across SKUs<input type="number" required min="0" max="999" value={draft.dailyLimit} onChange={e=>change('dailyLimit',e.target.value===''?'':Number(e.target.value))}/></label><small>The replay allocates this limit in SKU order each day.</small><label>Maximum units per SKU order<input type="number" required min="0" max="999" step="1" value={draft.maxUnits} onChange={e=>change('maxUnits',e.target.value)}/></label>
     <label className="check-line"><input type="checkbox" checked={draft.holdPaused} onChange={e=>change('holdPaused',e.target.checked)}/>Hold restocks while a listing is paused</label></section>
-    <section><h2>Supplier minimums</h2><p>Set the smallest order your supplier accepts. If a limit falls below the minimum, the order is held.</p>
+    <section ref={minimumFields}><h2>Supplier minimums</h2><p>Set the smallest order your supplier accepts. If a limit falls below the minimum, the order is held.</p>
     {fixture.skus.map((sku,i)=><label key={sku.id}>{seller.items[i]} · SKU {sku.id} (supplier cap {fixture.seller.supplier_cap[sku.id]})
       <input type="number" required min="1" max="999" value={mins[sku.id] ?? 1} onChange={e=>change('minimums',{...draft.minimums,[fixture.id]:{...mins,[sku.id]:e.target.value===''?'':Number(e.target.value)}})}/></label>)}</section>
     <section><h2>Performance targets</h2><p>Compare these targets with observed results in the inventory simulator.</p>

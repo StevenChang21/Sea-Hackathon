@@ -20,7 +20,14 @@ export function remotePolicy(endpoint, signal, settings=defaults) {
           signal: AbortSignal.any([signal, AbortSignal.timeout(60000)])
         });
         if (!response.ok) throw Error('Model API returned HTTP ' + response.status);
-        const {orderQty} = await response.json();
+        let decision;
+        try {
+          decision = await response.json();
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+          throw Error('Model API returned invalid JSON. Check the configured decision endpoint.');
+        }
+        const orderQty = decision?.orderQty;
         if (!Number.isSafeInteger(orderQty) || orderQty < 0) throw Error('Model API must return a nonnegative integer orderQty.');
         return {proposed:orderQty, quantity:Math.round(orderQty*factors[settings.level])};
       }};

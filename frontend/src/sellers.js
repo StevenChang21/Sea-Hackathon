@@ -1,6 +1,6 @@
-import steady from '../../scenarios/S1-clean-steady.json';
-import campaign from '../../scenarios/S3-campaign-transfer.json';
-import shift from '../../scenarios/S5-regime-break.json';
+import steady from '../../scenarios/S1-clean-steady.json' with {type:'json'};
+import campaign from '../../scenarios/S3-campaign-transfer.json' with {type:'json'};
+import shift from '../../scenarios/S5-regime-break.json' with {type:'json'};
 
 
 export const sellers = [
