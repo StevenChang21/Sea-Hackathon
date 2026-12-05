@@ -95,9 +95,6 @@ export function SellerHome({shop,settings,params}) {
     .filter(row=>!reviewOnly || needsReview(row)).sort((a,b)=>Number(needsReview(b))-Number(needsReview(a)) || a.remaining-b.remaining);
 
   return <main className="seller-dash">
-    <div className="store-identity"><img src={'/catalog/'+art[shop]+'.webp'} alt="" width="48" height="48"/>
-      <div><select aria-label="Active shop" value={shop} onChange={event=>{location.hash=sellerLink('/',event.target.value);}}>
-        {sellers.map((entry,i)=><option key={entry.name} value={i}>{entry.name}</option>)}</select><p>{seller.place} · {seller.category}</p></div></div>
     <div className="work-title"><h1>Stock overview</h1>{day && <div className="trading-control">
       <label htmlFor="trading-day">Trading day</label>
       <button aria-label="Previous trading day" disabled={index===0} onClick={()=>updateView({date:days[index-1].date,end:days[index-1].date})}>‹</button>
@@ -105,6 +102,9 @@ export function SellerHome({shop,settings,params}) {
         onChange={e=>{const value=e.target.value;if(value && e.target.validity.valid) updateView({date:value,end:value});}}/>
       <button aria-label="Next trading day" disabled={index===last} onClick={()=>updateView({date:days[index+1].date,end:days[index+1].date})}>›</button>
     </div>}</div>
+    <div className="store-identity"><img src={'/catalog/'+art[shop]+'.webp'} alt="" width="48" height="48"/>
+      <div><select aria-label="Active shop" value={shop} onChange={event=>{location.hash=sellerLink('/',event.target.value);}}>
+        {sellers.map((entry,i)=><option key={entry.name} value={i}>{entry.name}</option>)}</select><p>{seller.place} · {seller.category}</p></div></div>
     {error ? <p role="alert">{error}</p> : !day ? <p role="status">Loading shop activity…</p> : <>
       <dl className="balance-strip">{[['Available at close','remaining'],['Units sold','sold'],['Units received','arrived'],['Units ordered','order']].map(([label,key])=>
         <div key={key}><dt>{label}</dt><dd>{total(day.rows,key)}</dd></div>)}</dl>
@@ -141,8 +141,8 @@ export function Catalog({query}) {
     return {seller:s,index:i,items};
   }).filter(g=>g.items.length);
   const count = groups.reduce((sum,g)=>sum+g.items.length,0);
-  return <main className="market-home market-catalog"><a href="#/">Seller Centre</a>
-    <h1>{query ? 'Search results' : 'Shop directory'}</h1>
+  return <main className="market-home market-catalog">
+    <h1>{query ? 'Search results' : 'Shop directory'}</h1><a href="#/">Seller Centre</a>
     <p>{count} {count===1?'product':'products'}{query && <> matching “{query}”</>}</p>
     {groups.map(({seller,index,items})=><section key={seller.name}><div className="catalog-shop">
       <img src={'/catalog/'+art[index]+'.webp'} alt="" width="76" height="76"/>

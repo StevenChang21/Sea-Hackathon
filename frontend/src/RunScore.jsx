@@ -6,7 +6,7 @@ import {offlineScore} from './offlineScore.js';
 const money = new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" });
 const rate = new Intl.NumberFormat("en-MY", { style: "percent", maximumFractionDigits: 3 });
 
-export default function RunScore() {
+export default function RunScore({children}) {
   const [score, setScore] = useState(null);
   const [error, setError] = useState("");
   const [source,setSource] = useState("example-fixture");
@@ -70,6 +70,7 @@ export default function RunScore() {
       {!busy && score && <SavedOrderExport score={score} source={source}/>}
       <button disabled={busy} onClick={() => load()}>Load example</button>
     </div></header>
+    {children}
     {busy && <p role="status">Scoring saved outcomes…</p>}
     {error && <p role="alert">{error}</p>}
     {score && !busy && <>

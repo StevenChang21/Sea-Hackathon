@@ -12,7 +12,7 @@ function LogEntry({label, children, href, reference}) {
   return <li><div><strong>{label}</strong><p>{children}</p></div><a href={href} target="_blank" rel="noreferrer">{reference}</a></li>;
 }
 
-export default function PolicyTrace() {
+export default function PolicyTrace({children}) {
   const [data,setData] = useState(null);
   const [error,setError] = useState('');
   const [index,setIndex] = useState(0);
@@ -32,7 +32,7 @@ export default function PolicyTrace() {
     return () => controller.abort();
   }, []);
 
-  if (!data) return <main><h1>Policy trace</h1><p role={error?'alert':'status'}>{error || 'Loading the decision trace…'}</p></main>;
+  if (!data) return <main><h1>Policy trace</h1>{children}<p role={error?'alert':'status'}>{error || 'Loading the decision trace…'}</p></main>;
   const day = data.days[index];
   const d = day.decisions[sku];
   const history = data.days.slice(Math.max(0,index-14),index);
@@ -42,6 +42,7 @@ export default function PolicyTrace() {
     <div className="page-title"><div><h1>Policy trace</h1><p>Seri Studio · Campaign transfer · Seed {data.seed} · Registered delivery</p></div>
     <label>Product<select value={sku} onChange={e=>setSku(e.target.value)}>
       {Object.entries(products).map(([id,name])=><option key={id} value={id}>{name} · SKU {id}</option>)}</select></label></div>
+    {children}
     <section className="panel trace-time"><div className="heading"><h2>{displayDate(day.date)} 2026</h2><span>Day {index+1} of {data.days.length}</span></div>
       <label>Decision date<input type="range" min="1" max={data.days.length} value={index+1} aria-valuetext={day.date} onChange={e=>setIndex(Number(e.target.value)-1)}/></label>
       <div className="axis"><span>{displayDate(data.days[0].date)}</span><span>{displayDate(data.days.at(-1).date)}</span></div></section>
