@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import unittest
+from datetime import date, timedelta
 
 from pydantic import ValidationError
 
@@ -45,6 +46,8 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(campaign["eligible_seeds"], 3)
         self.assertEqual(campaign["seeds"][0]["outcome"], "Context win")
         self.assertIsNone(campaign["seeds"][0]["arms"]["oracle"]["total_cost"])
+        self.assertEqual(campaign["seeds"][0]["arms"]["oracle"]["missing_dates"],
+                         [date(2026, 6, 1) + timedelta(days=i) for i in range(187)])
         self.assertEqual(campaign["seeds"][4]["affected"], ["control", "context"])
         self.assertEqual(campaign["outcomes"]["Breach"], 1)
 

@@ -69,8 +69,13 @@ export default function Comparison() {
     {arms.map(arm => {
       const score = row.arms[arm];
       if (!score.issues.length && !score.missing_dates.length) return null;
-      return <p role="status" key={arm}>{arm} · {score.issues.join(" ")}
-        {score.missing_dates.length > 0 && ` Daily fulfilment counts unavailable on ${score.missing_dates.length} dates (${score.missing_dates[0]} to ${score.missing_dates.at(-1)}).`}</p>;
+      return <div key={arm}>
+        {score.issues.length > 0 && <p role="status">{arm} · {score.issues.join(" ")}</p>}
+        {score.missing_dates.length > 0 && <details>
+          <summary>{arm} · Dates missing daily fulfilment counts ({score.missing_dates.length})</summary>
+          <p>{score.missing_dates.join(", ")}</p>
+        </details>}
+      </div>;
     })}
     {scenario === opening && <>
       <ReplayDecisions group={data.replay.seeds[seed]} />
