@@ -36,13 +36,13 @@ Events:
 
 ### Observation — the only channel to the agent
 
-Per day: `date`, the campaign calendar, and per SKU `listing_stock_start`, `units_sold`, `cancellations[{reason}]`, `listing_paused`. Plus `seller_replies[]`.
+Per day: `date`, the campaign calendar, and per SKU `listing_stock_start`, `units_sold`, `cancellations[{reason}]`, `listing_paused`. Listing history indicates whether checkout was available for the full selling day. Receipts and stock corrections report confirmed sellable units. Seller replies appear in `seller_replies[]`.
 
 **Never in the stream:** `demand_probability`, `mean_when_demand`, `campaign_sensitivity`, `noise_sigma`, `campaign_lift`, true demand, true stock.
 
 ### Seller-provided — revealed only when asked
 
-`supplier_cap` per SKU. The scripted seller answers only what is asked and returns "I don't know" for anything unscripted, so no information leaks for free.
+Lead time and `supplier_cap` per SKU. The scripted seller answers only what is asked and returns "I don't know" for anything unscripted, so no information leaks for free.
 
 ### Cost model
 
