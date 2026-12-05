@@ -5,6 +5,8 @@ const cash = n => 'RM ' + Math.round(n).toLocaleString('en-MY');
 const dateLabel = date => new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
 import {CostChart,DemandChart} from './Charts';
 import {ReplayOrderExport} from './OrderExport';
+import DemandStockChart from './DemandStockChart';
+import QuickGuide from './QuickGuide';
 const explanations = {
   fixed: 'Add remaining listing stock to units already on order. At 10 units or fewer, request 25. Above 10, order zero. For example, 4 remaining + 6 incoming triggers an order; 4 + 7 does not.',
   average: 'Average up to seven days of observed sales, including zero-sales days. Target enough units for the delivery lead time plus three days, then order the gap after counting remaining and incoming units.',
@@ -67,6 +69,7 @@ export default function Stockroom({settings}) {
   return <>
     <main><div className="page-title"><div><h1>Inventory simulator</h1><p>{seller.place} · {seller.category} · {seller.scenario}</p></div>
     <label>Seller<select value={shop} onChange={e=>setShop(+e.target.value)}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name}</option>)}</select></label></div>
+    <QuickGuide/>
     {day && <dl className="kpi-strip">{[
       ['Cumulative cost',cash(day.cost),'Through '+dateLabel(day.date)],
       ['Units ordered',day.ordered,'All three SKUs'],
@@ -79,10 +82,10 @@ export default function Stockroom({settings}) {
     <details className="policy-explanation"><summary>How {policies[key].label.toLowerCase()} decides</summary><p>{explanations[key]}</p></details>
     {error && <p role="alert">{error}</p>}{!day && !error && <p role="status">Preparing replay…</p>}
     {day && <>
+    <DemandStockChart series={series} seller={seller} step={step} seek={seek} formatDate={dateLabel}/>
     <div className="analytics-grid"><section className="panel"><div className="heading"><div><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
     <CostChart runs={runs} entries={policyEntries} selected={key} step={step} formatDate={dateLabel}/>
-    <label className="timeline">Replay day {step+1} of {end+1}<input aria-label="Replay day" aria-valuetext={'Day '+(step+1)+' of '+(end+1)+', '+dateLabel(day.date)} type="range" min="1" max={end+1} value={step+1} onChange={e=>seek(Number(e.target.value)-1)}/></label>
-    <div className="axis"><span>{dateLabel(series[0].date)}</span><span>{dateLabel(series[end].date)}</span></div></section><section className="panel"><DemandChart day={day} target={settings.fillTarget}/></section></div>
+    </section><section className="panel"><DemandChart day={day} target={settings.fillTarget}/></section></div>
     <TradingActivity series={series} step={step} seller={seller}/>
     <section className="panel"><div className="heading"><h2>Daily SKU decisions</h2><ReplayOrderExport scenario={seller.fixture.id} seed={seed} runs={{[key]:series}}/></div><div className="scroll"><table><thead><tr>{['Product','Available','Sold','Remaining','Arrived','Ordered'].map(v=><th key={v}>{v}</th>)}</tr></thead>
     <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]} <small>{r.reason} · SKU {r.id}{r.paused?' · paused':''}</small></th>{[r.available,r.sold,r.remaining,r.arrived,r.order].map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></section>

@@ -99,7 +99,7 @@ export async function simulate(fixture, world, policy, onDay, settings=defaults)
       totals.cost += cost;
       totals.downtime += Number(paused || state.stock === 0);
       totals.ordered += order;
-      rows.push({id:sku.id, arrived, available, sold, remaining:observation.stock, proposed:decision?.proposed ?? requested, requested, order, reason, paused});
+      rows.push({id:sku.id, demand, closingStock:state.stock, arrived, available, sold, remaining:observation.stock, proposed:decision?.proposed ?? requested, requested, order, reason, paused});
     }
     days.push({date, rows, ...totals});
     onDay?.(days.at(-1), day);
