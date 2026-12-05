@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {sellers} from './sellers';
+import {sellerLink} from './sellerNavigation';
 import {makeWorld, policies, simulate} from './simulation';
 import {modelUrl, remotePolicy} from './model';
 import {CostChart, DemandChart} from './Charts';
@@ -71,13 +72,13 @@ function ComparisonReplay({baseline,modelDays,running,seller,seed,target}) {
     <PolicyPanel name="Fixed reorder baseline" day={day} seller={seller} target={target} empty="Waiting for the first comparison day."/>
     {modelDays!==null && <PolicyPanel model name="Agentic model" day={modelDays?.[cursor]} seller={seller} target={target} empty="Waiting for the first completed model day."/>}
   </div>
-    {count>0 && <ReplayOrderExport scenario={seller.fixture.id} seed={seed}
+    {count>0 && <ReplayOrderExport shop={sellers.indexOf(seller)} scenario={seller.fixture.id} seed={seed}
       runs={modelDays===null ? {baseline} : {baseline:baseline.slice(0,count),model:modelDays}}/>}
   </>;
 }
 
-export default function ModelRoom({settings}) {
-  const [shop,setShop] = useState(settings.seller), [seed,setSeed] = useState(1);
+export default function ModelRoom({settings,shop=settings.seller}) {
+  const [seed,setSeed] = useState(1);
   const [config,setConfig] = useState(null), [configError,setConfigError] = useState('');
   const [baseline,setBaseline] = useState(null), [modelDays,setModelDays] = useState(null);
   const [runId,setRunId] = useState(0), [status,setStatus] = useState('Ready'), [error,setError] = useState('');
@@ -128,14 +129,14 @@ export default function ModelRoom({settings}) {
     setStatus('Stopped');
   }
   return <main className="compare"><div className="page-title"><div><h1>Live comparison</h1><p>{seller.name} · {seller.place} · {seller.scenario}</p></div></div>
-    <section className="panel toolbar"><label>Seller<select value={shop} disabled={running} onChange={e=>setShop(+e.target.value)}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name} · {s.category}</option>)}</select></label>
+    <section className="panel toolbar"><label>Seller<select aria-label="Seller" value={shop} disabled={running} onChange={e=>{location.hash=sellerLink('/model',e.target.value);}}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name} · {s.category}</option>)}</select></label>
       <label>Replay seed<select value={seed} disabled={running} onChange={e=>setSeed(+e.target.value)}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
       <div className="control"><span role="status">{modelDays===null?'Baseline preview':status+' · '+modelDays.length+' of '+baseline.length+' days'}</span>
         {config?.endpoint && (running ? <button onClick={stop}>Stop run</button> : <button className="primary" disabled={!baseline} onClick={run}>{modelDays===null?'Run comparison':'New comparison'}</button>)}</div></section>
     {(error || configError) && <p role="alert">{error || configError}{modelDays?.length===0 && !running && ' Showing the baseline replay.'}</p>}
     {baseline && <ComparisonReplay key={shop+'-'+seed+'-'+runId+'-'+showBaseline} baseline={baseline} modelDays={showBaseline ? null : modelDays} running={running} seller={seller} seed={seed} target={settings.fillTarget}/>}
-    {!config?.endpoint && <p className="policy-note">For a recorded decision with inventory, demand and supplier evidence, <a href="#/evaluation/policy">inspect the stock policy trace</a>.</p>}
-    <p className="policy-note">Order sizing · {settings.level} · {settings.maxUnits} units per order · Paused listings {settings.holdPaused?'held':'eligible'} · <a href="#/dashboard">Edit settings</a></p>
+    {!config?.endpoint && <p className="policy-note">For a recorded decision with inventory, demand and supplier evidence, <a href={sellerLink('/evaluation/policy',shop)}>inspect the stock policy trace</a>.</p>}
+    <p className="policy-note">Order sizing · {settings.level} · {settings.maxUnits} units per order · Paused listings {settings.holdPaused?'held':'eligible'} · <a href={sellerLink('/dashboard',shop)}>Edit settings</a></p>
     {config?.app && <p><a className="action" href={config.app} target="_blank" rel="noreferrer">Open model app</a></p>}
     <details><summary>{config?.endpoint ? 'Model connection' : 'Connect a model for side-by-side results'}</summary><p>Set <code>decisionEndpoint</code> in <code>frontend/public/model-config.json</code> to your decision API and publish the updated configuration. Each completed model day becomes available for replay.</p></details></main>;
 }

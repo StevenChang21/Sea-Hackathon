@@ -3,7 +3,7 @@ import './quickGuide.css';
 
 export default function QuickGuide() {
   return <div className="quick-guide">
-    <p>Think of StockerAI as a pretend shop. Play a few days to watch people buy things and deliveries refill the shelves. Try another ordering rule to see what changes.</p>
+    <p>Think of Reorder Lah as a pretend shop. Play a few days to watch people buy things and deliveries refill the shelves. Try another ordering rule to see what changes.</p>
     <details>
       <summary>Shop words and ordering rules</summary>
       <dl>
