@@ -1,6 +1,7 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {sellers} from './sellers';
 import {makeWorld, policies, simulate} from './simulation';
+import {sellerLink} from './sellerNavigation';
 
 const art = ['household', 'beauty', 'accessories'];
 const paths = {
@@ -21,76 +22,112 @@ function Icon({name}) {
 function inventory(shop, sku) {
   return '#/inventory?shop=' + shop + (sku ? '&sku=' + encodeURIComponent(sku) : '');
 }
-export function SellerHeader({page,shop}) {
+export function SellerHeader({page,shop,overviewDate}) {
+  const home = !page || page==='/';
   const links = [
-    ['Dashboard','#/?shop='+shop,!page || page==='/'],
-    ['Inventory',inventory(shop),page==='/inventory'],
-    ['Evaluations','#/comparison',page==='/comparison' || page?.startsWith('/evaluation')],
-    ['Settings','#/dashboard',page==='/dashboard']
+    ['Dashboard',sellerLink('/',shop),home],
+    ['Inventory',page==='/inventory' ? location.hash : sellerLink('/inventory',shop,home ? {date:overviewDate} : {}),page==='/inventory'],
+    ['Evaluations',sellerLink('/comparison',shop),page==='/comparison' || page?.startsWith('/evaluation') || page==='/model'],
+    ['Settings',sellerLink('/dashboard',shop),page==='/dashboard']
   ];
   return <header className="market-header"><div className="seller-bar">
-    <a className="market-brand" href="#/" aria-label="StockerAI home"><Icon name="box"/>StockerAI</a>
+    <a className="market-brand" href={sellerLink('/',shop)} aria-label="Reorder Lah home"><img src="/reorder-lah.png" alt="Reorder Lah" width="160" height="32"/></a>
     <span className="centre-label">Seller Centre</span>
-    <nav aria-label="Seller navigation">{links.map(([label,href,active])=>
-      <a key={label} href={href} aria-current={active?'page':undefined}>{label}</a>)}</nav>
-  </div></header>;
+  </div><div className="seller-nav-wrap"><nav className="seller-nav" aria-label="Seller navigation">{links.map(([label,href,active])=>
+    <a key={label} href={href} aria-current={active?'page':undefined}>{label}</a>)}</nav></div></header>;
 }
 
 const dateLabel = value => new Date(value+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
 const total = (rows,key) => rows.reduce((sum,row)=>sum+row[key],0);
+const needsReview = row => row.paused || row.remaining===0;
 
-export function SellerHome({shop,settings}) {
+function RecentMovements({days,index,seller,shop}) {
+  const movements = [];
+  for (let i=index;i>=0 && movements.length<3;i--) {
+    for (const [j,row] of days[i].rows.entries()) {
+      for (const [label,quantity] of [['Ordered',row.order],['Received',row.arrived]]) {
+        if (quantity && movements.length<3) movements.push({label,quantity,name:seller.items[j],sku:row.id,date:days[i].date});
+      }
+    }
+  }
+  return <section className="work-panel movements"><h2>Supplier activity</h2>
+    {movements.length ? <ul>{movements.map(m=><li key={[m.date,m.sku,m.label].join('-')}>
+      <span className="movement-icon" aria-hidden="true">{m.label==='Ordered'?'↗':'↙'}</span>
+      <div><a href={sellerLink('/inventory',shop,{sku:m.sku,detailDate:m.date})}>{m.name}</a><small>{m.label} {m.quantity} units</small></div>
+      <time dateTime={m.date}>{dateLabel(m.date)}</time></li>)}</ul> : <p>No orders or deliveries recorded through {dateLabel(days[index].date)}.</p>}
+  </section>;
+}
+
+export function SellerHome({shop,settings,params}) {
   const seller = sellers[shop];
   const [days,setDays] = useState(null);
   const [error,setError] = useState('');
-  const [period,setPeriod] = useState(7);
-  const [selection,setSelection] = useState(null);
+  const returnProduct = useRef(null);
+  const focusSku = params.get('focusSku');
+  useEffect(()=>{
+    if (days && focusSku) returnProduct.current?.focus();
+  },[days,focusSku]);
   useEffect(()=>{
     let current = true;
-    const world = makeWorld(seller.fixture,1);
-    simulate(seller.fixture,world,policies.fixed,undefined,settings)
+    simulate(seller.fixture,makeWorld(seller.fixture,1),policies.fixed,undefined,settings)
       .then(result=>{if(current) setDays(result);})
       .catch(reason=>{if(current) setError(reason.message);});
     return ()=>{current=false;};
   },[seller,settings]);
 
-  const windowDays = days?.slice(-period) || [];
-  const day = windowDays.find(item=>item.date===selection) || windowDays.at(-1);
+  function updateView(changes) {
+    location.replace(sellerLink('/',shop,changes));
+  }
+  const last = days ? days.length-1 : -1;
+  const match = days?.findIndex(d=>d.date===params.get('date')) ?? -1;
+  const index = match<0 ? last : match;
+  const day = days?.[index];
+  const period = params.get('period')==='14' ? 14 : 7;
+  const reviewOnly = params.get('list')==='review';
+  const windowMatch = days?.findIndex(d=>d.date===params.get('end')) ?? -1;
+  const end = windowMatch>=index && windowMatch-index<period ? windowMatch : index;
+  const windowDays = days?.slice(Math.max(0,end-period+1),end+1) || [];
   const dailySales = windowDays.map(item=>total(item.rows,'sold'));
   const peak = Math.max(1,...dailySales);
-  const inventoryUrl = day && (inventory(shop)+'&date='+day.date);
+  const reviewCount = day?.rows.filter(needsReview).length || 0;
+  const inventoryUrl = day && sellerLink('/inventory',shop,{date:day.date});
+  const rows = (day?.rows || []).map((row,i)=>({...row,name:seller.items[i]}))
+    .filter(row=>!reviewOnly || needsReview(row)).sort((a,b)=>Number(needsReview(b))-Number(needsReview(a)) || a.remaining-b.remaining);
+
   return <main className="seller-dash">
-    <div className="dash-title"><div><h1>Shop overview</h1><p>{seller.category} · {seller.place}</p></div>
-      <label>Active shop<select value={shop} onChange={event=>{location.hash='/?shop='+event.target.value;}}>
-        {sellers.map((entry,index)=><option key={entry.name} value={index}>{entry.name}</option>)}</select></label></div>
+    <div className="store-identity"><img src={'/catalog/'+art[shop]+'.webp'} alt="" width="48" height="48"/>
+      <div><select aria-label="Active shop" value={shop} onChange={event=>{location.hash=sellerLink('/',event.target.value);}}>
+        {sellers.map((entry,i)=><option key={entry.name} value={i}>{entry.name}</option>)}</select><p>{seller.place} · {seller.category}</p></div></div>
+    <div className="work-title"><h1>Stock overview</h1>{day && <div className="trading-control">
+      <label htmlFor="trading-day">Trading day</label>
+      <button aria-label="Previous trading day" disabled={index===0} onClick={()=>updateView({date:days[index-1].date,end:days[index-1].date})}>‹</button>
+      <input id="trading-day" type="date" value={day.date} min={days[0].date} max={days[last].date}
+        onChange={e=>{const value=e.target.value;if(value && e.target.validity.valid) updateView({date:value,end:value});}}/>
+      <button aria-label="Next trading day" disabled={index===last} onClick={()=>updateView({date:days[index+1].date,end:days[index+1].date})}>›</button>
+    </div>}</div>
     {error ? <p role="alert">{error}</p> : !day ? <p role="status">Loading shop activity…</p> : <>
-      <div className="dash-date"><Icon name="calendar"/><span>Simulated trading day · <strong>{dateLabel(day.date)} {day.date.slice(0,4)}</strong></span></div>
-      <dl className="dash-stats">{[
-        ['box','Stock at close',total(day.rows,'remaining'),'units available'],
-        ['chart','Units sold',total(day.rows,'sold'),'units sold this day'],
-        ['layers','Restock orders',total(day.rows,'order'),'units ordered'],
-        ['shop','Listings to review',day.rows.filter(row=>row.paused || row.remaining===0).length,'paused or sold out']
-      ].map(([icon,label,value,note])=><div key={label}><dt><Icon name={icon}/>{label}</dt><dd>{value}</dd><small>{note}</small></div>)}</dl>
-      <div className="dash-columns">
-        <section className="dash-card"><div className="dash-heading"><h2>Sales activity</h2>
-          <div role="group" aria-label="Sales period" className="dash-toggle">{[7,14].map(value=>
-            <button key={value} aria-pressed={period===value} onClick={()=>setPeriod(value)}>{value} days</button>)}</div></div>
-          <p>{dailySales.reduce((sum,value)=>sum+value,0)} units sold · {dateLabel(windowDays[0].date)} – {dateLabel(windowDays.at(-1).date)}</p>
-          <div className="sales-bars" role="group" aria-label="Select a trading day">{windowDays.map((entry,index)=>
-            <button key={entry.date} aria-label={dateLabel(entry.date)+', '+dailySales[index]+' units sold'} aria-pressed={entry.date===day.date}
-              onClick={()=>setSelection(entry.date)}><span>{dailySales[index]}</span><i style={{height:Math.max(2,80*dailySales[index]/peak)+'px'}}/></button>)}</div>
-          <div className="dash-axis"><span>{dateLabel(windowDays[0].date)}</span><span>Select a day to inspect stock</span><span>{dateLabel(windowDays.at(-1).date)}</span></div>
-        </section>
-        <section className="dash-card shop-profile"><img src={'/catalog/'+art[shop]+'.webp'} alt=""/><div><h2>{seller.name}</h2>
-          <p>{seller.place} · {seller.items.length} products</p><a href={inventoryUrl}>Open inventory <Icon name="arrow"/></a></div>
-        </section>
-      </div>
-      <section className="dash-card dash-sheet"><div className="dash-heading"><h2>Product stock</h2><span>{dateLabel(day.date)} · Closing balance</span></div>
-        <div className="dash-scroll"><table><thead><tr><th scope="col">Product</th><th scope="col">Sold</th><th scope="col">At close</th><th scope="col">Listing status</th></tr></thead>
-        <tbody>{day.rows.map((row,i)=><tr key={row.id}><th scope="row"><a href={inventoryUrl+'&sku='+encodeURIComponent(row.id)}>{seller.items[i]} <Icon name="arrow"/></a></th>
-          <td>{row.sold}</td><td>{row.remaining}</td><td><span className={row.paused || !row.remaining?'status-attention':'status-available'}>{row.paused?'Paused':row.remaining?'In stock':'Sold out'}</span></td></tr>)}</tbody></table></div>
+      <dl className="balance-strip">{[['Available at close','remaining'],['Units sold','sold'],['Units received','arrived'],['Units ordered','order']].map(([label,key])=>
+        <div key={key}><dt>{label}</dt><dd>{total(day.rows,key)}</dd></div>)}</dl>
+      <section className="work-panel product-ledger"><div className="section-heading"><h2>Product stock</h2><a href={inventoryUrl}>View inventory <Icon name="arrow"/></a></div>
+        <div className="ledger-filters" role="group" aria-label="Filter product stock">{[[false,'All products',day.rows.length],[true,'Needs review',reviewCount]].map(([review,label,count])=>
+          <button key={label} aria-pressed={reviewOnly===review} onClick={()=>updateView({list:review?'review':'all'})}>{label} <span>{count}</span></button>)}</div>
+        <div className="ledger-scroll"><table><thead><tr><th scope="col">Product</th><th scope="col">Listing</th><th scope="col">Sold</th><th scope="col">At close</th><th scope="col">Ordered</th></tr></thead>
+        <tbody>{rows.map(row=><tr key={row.id}><th scope="row"><a ref={row.id===focusSku ? returnProduct : undefined} href={inventoryUrl+'&sku='+encodeURIComponent(row.id)}>{row.name}</a><small>SKU {row.id}</small></th>
+          <td><span className={needsReview(row)?'stock-status attention':'stock-status'}>{row.paused?'Paused':row.remaining?'In stock':'Sold out'}</span></td><td>{row.sold}</td><td><b>{row.remaining}</b></td><td>{row.order}</td></tr>)}</tbody></table></div>
+        {!rows.length && <div className="ledger-empty"><strong>All listings are in stock.</strong><span>No paused or sold-out listings on {dateLabel(day.date)}.</span></div>}
       </section>
-      <div className="dash-footer"><span>Fixed reorder point · Seed 1</span><a href="#/model">Open live comparison →</a></div>
+      <div className="daily-activity">
+        <section className="work-panel sales-panel"><div className="section-heading"><h2>Sales activity</h2>
+          <div role="group" aria-label="Sales period" className="dash-toggle">{[7,14].map(value=><button key={value} aria-pressed={period===value} onClick={()=>updateView({period:value})}>{value} days</button>)}</div></div>
+          <p><b>{dailySales.reduce((sum,value)=>sum+value,0)} units sold</b> · {dateLabel(windowDays[0].date)} – {dateLabel(windowDays.at(-1).date)}</p>
+          <div className="sales-bars" role="group" aria-label="Select a trading day">{windowDays.map((entry,i)=>
+            <button key={entry.date} aria-label={dateLabel(entry.date)+', '+dailySales[i]+' units sold'} aria-pressed={entry.date===day.date}
+              onClick={()=>updateView({date:entry.date,end:days[end].date})}><span>{dailySales[i]}</span><i style={{height:Math.max(2,65*dailySales[i]/peak)+'px'}}/></button>)}</div>
+          <div className="dash-axis"><span>{dateLabel(windowDays[0].date)}</span><span>{dateLabel(windowDays.at(-1).date)}</span></div>
+        </section>
+        <RecentMovements days={days} index={index} seller={seller} shop={shop}/>
+      </div>
+      <div className="dash-footer"><span>Simulated shop data · Fixed reorder point · Seed 1</span><a href={sellerLink('/model',shop)}>Compare policies <Icon name="arrow"/></a></div>
     </>}
   </main>;
 }

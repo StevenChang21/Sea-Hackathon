@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {sellers} from './sellers';
+import {sellerLink} from './sellerNavigation';
 import {makeWorld, policies, simulate} from './simulation';
 const cash = n => 'RM ' + Math.round(n).toLocaleString('en-MY');
 const dateLabel = date => new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
@@ -54,8 +55,8 @@ function TradingActivity({series,step,seller}) {
     </section></div>;
 }
 
-export default function Stockroom({settings, initialShop=settings.seller, initialDate, selectedSku}) {
-  const [shop, setShop] = useState(initialShop), [key,setKey] = useState('fixed');
+export default function Stockroom({settings, shop=settings.seller, initialDate, selectedSku}) {
+  const [key,setKey] = useState('fixed');
   const selectedRow = useRef(null);
   const [seed,setSeed] = useState(1), [step,setStep] = useState(0);
   const [runs,setRuns] = useState(null), [error,setError] = useState('');
@@ -74,13 +75,13 @@ export default function Stockroom({settings, initialShop=settings.seller, initia
       .then(pairs => {
         if (!current) return;
         setRuns(Object.fromEntries(pairs));
-        if (shop === initialShop && initialDate) {
+        if (initialDate) {
           setStep(Math.max(0, world.findIndex(d => d.date === initialDate)));
         }
       })
       .catch(e => {if(current) setError(e.message);});
     return () => {current=false;};
-  },[seller,seed,settings,shop,initialShop,initialDate]);
+  },[seller,seed,settings,initialDate]);
   useEffect(() => {
     if (runs && selectedRow.current) selectedRow.current.focus();
   }, [runs, selectedSku]);
@@ -95,7 +96,7 @@ export default function Stockroom({settings, initialShop=settings.seller, initia
   return <>
     <main className="inventory-replay"><div className="page-title"><div><h1>Inventory simulator</h1><p>{seller.place} · {seller.category} · {seller.scenario}</p></div>
     <div className="run-fields">
-      <label>Seller<select aria-label="Seller" value={shop} onChange={e=>setShop(+e.target.value)}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name}</option>)}</select></label>
+      <label>Seller<select aria-label="Seller" value={shop} onChange={e=>{location.hash=sellerLink('/inventory',e.target.value,day ? {date:day.date} : {});}}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name}</option>)}</select></label>
       <label>Decision policy<select aria-label="Decision policy" value={key} onChange={e=>setKey(e.target.value)}>{policyEntries.map(([k,p])=><option value={k} key={k}>{p.label}</option>)}</select></label>
       <label>Seed<select aria-label="Seed" value={seed} onChange={e=>setSeed(Number(e.target.value))}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
     </div></div>
@@ -128,14 +129,15 @@ export default function Stockroom({settings, initialShop=settings.seller, initia
     <CostChart runs={runs} entries={policyEntries} selected={key} step={step} formatDate={dateLabel}/>
     </section><section className="panel"><DemandChart day={day} target={settings.fillTarget}/></section></div>
     <TradingActivity series={series} step={step} seller={seller}/>
-    <section className="panel decision-sheet"><div className="heading"><h2>Daily SKU decisions</h2><ReplayOrderExport scenario={seller.fixture.id} seed={seed} runs={{[key]:series}}/></div>
+    <section className="panel decision-sheet"><div className="heading"><h2>Daily SKU decisions</h2><ReplayOrderExport shop={shop} scenario={seller.fixture.id} seed={seed} runs={{[key]:series}}/></div>
     <div className="scroll" role="region" tabIndex="0" aria-label="Daily SKU decisions"><table><thead><tr>{['Product','Available','Sold','Remaining','Arrived','Ordered'].map(v=><th scope="col" key={v}>{v}</th>)}</tr></thead>
-    <tbody>{day.rows.map((r,i)=><tr key={r.id} ref={shop===initialShop && r.id===selectedSku ? selectedRow : undefined}
-      tabIndex={shop===initialShop && r.id===selectedSku ? -1 : undefined}>
+    <tbody>{day.rows.map((r,i)=><tr key={r.id} ref={r.id===selectedSku ? selectedRow : undefined}
+      tabIndex={r.id===selectedSku ? -1 : undefined}>
       <th scope="row">{seller.items[i]}<small>SKU {r.id} · {r.paused?'Listing paused':r.remaining===0?'Sold out at close':'In stock'}</small></th>
       {[r.available,r.sold,r.remaining,r.arrived].map((v,j)=><td key={j}>{v}</td>)}
       <td><b>{r.order}</b>{r.proposed!==r.order && <small>{r.proposed} proposed</small>}<small>{r.reason}</small></td>
     </tr>)}</tbody></table></div>
+    <a className="overview-return" href={sellerLink('/',shop,selectedSku ? {focusSku:selectedSku} : {})}>← Back to stock overview</a>
     <details><summary>How {policies[key].label.toLowerCase()} works</summary><p>{explanations[key]}</p></details></section>
     <section className="panel"><h2>Scoreboard through {dateLabel(day.date)}</h2><div className="scroll"><table><thead><tr><th>Policy</th><th>Total cost</th><th>Stockout SKU-days</th><th>Units ordered</th></tr></thead><tbody>{policyEntries.map(([k,p])=><tr key={k}><th>{p.label}</th><td>{cash(runs[k][step].cost)}</td><td>{runs[k][step].downtime}</td><td>{runs[k][step].ordered}</td></tr>)}</tbody></table></div></section>
     <details><summary>Scenario assumptions and scoring</summary><p>Fictional sellers. The replay uses the repository’s {seller.fixture.id} fixture. SKU A, B and C deliveries take 5, 7 and 10 days respectively. Orders are subject to supplier caps. A stockout SKU-day means zero listing stock at day end or a forced closure. Total cost includes lost margin on unfilled simulated demand, RM0.05 per unit held overnight and RM20 per order. Policies see observed sales and inventory, while the evaluator scores hidden demand.</p></details></>}</main></>;

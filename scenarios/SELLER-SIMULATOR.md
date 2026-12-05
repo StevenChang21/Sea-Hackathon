@@ -110,7 +110,7 @@ The comparison sends one JSON POST per SKU and trading day. An example request f
 }
 ```
 
-Return HTTP 200 and JSON such as `{"orderQty":12}`. Use a nonnegative whole number for the proposed units. StockerAI applies the saved sizing factor, SKU minimum, supplier cap and remaining daily allowance before receiving stock in a later turn. The model receives a fresh run ID per comparison. Keep per-SKU memory scoped to both `runId` and `observation.sku`.
+Return HTTP 200 and JSON such as `{"orderQty":12}`. Use a nonnegative whole number for the proposed units. Reorder Lah applies the saved sizing factor, SKU minimum, supplier cap and remaining daily allowance before receiving stock in a later turn. The model receives a fresh run ID per comparison. Keep per-SKU memory scoped to both `runId` and `observation.sku`.
 
 The configured endpoint handles up to 561 sequential decisions per full run. Each decision has a 60-second timeout. Stopping the run cancels the in-flight request. Playback uses already computed days. Configure a separate decision service when you add the model. The FastAPI evaluation endpoints score saved outcomes and serve recorded comparisons.
 

@@ -13,6 +13,7 @@ import CampaignReplay from './CampaignReplay';
 import PolicyTrace from './PolicyTrace';
 import './evaluation.css';
 import {SellerHeader, SellerHome, Catalog} from './SellerCentre';
+import {sellerLink} from './sellerNavigation';
 import './market.css';
 
 const reports = [
@@ -29,11 +30,16 @@ if (reports.some(report => report.path === initialPath)) {
 function App() {
   const [route, setRoute] = useState(location.hash);
   useEffect(() => {
-    const navigate = () => {setRoute(location.hash); window.scrollTo(0,0);};
+    const navigate = event => {
+      setRoute(location.hash);
+      const path = url => new URL(url).hash.split('?')[0] || '#/';
+      if (path(event.oldURL)!==path(event.newURL)) window.scrollTo(0,0);
+    };
     window.addEventListener('hashchange', navigate);
     return () => window.removeEventListener('hashchange', navigate);
   }, []);
   const [settings,setSettings] = useState(readSettings);
+  const [settingsDraft,setSettingsDraft] = useState(settings);
   const [page, search] = route.slice(1).split('?');
   const params = new URLSearchParams(search);
   const home = !page || page === '/';
@@ -42,15 +48,15 @@ function App() {
   const model = page === '/model';
   const report = reports.find(item => item.path === page);
   const ReportPage = report?.page;
-  const pageName = report?.label ?? (home ? 'Seller Centre' : catalog ? 'Shop directory' : dashboard ? 'Management settings' : model ? 'Live comparison' : 'Inventory');
-  useEffect(() => { document.title = pageName + ' · StockerAI'; }, [pageName]);
+  const pageName = report?.label ?? (home ? 'Stock overview' : catalog ? 'Shop directory' : dashboard ? 'Shop settings' : model ? 'Live comparison' : 'Inventory');
+  useEffect(() => { document.title = pageName + ' · Reorder Lah'; }, [pageName]);
   const shop = sellersIndex(params.get('shop'),settings.seller);
   return <div className="workspace market-workspace">
-    <SellerHeader page={page} shop={shop}/>
-    {home ? <SellerHome key={shop} shop={shop} settings={settings}/> : catalog ? <Catalog query={params.get('q') || ''}/> : report ? <div className="reports"><nav className="report-links" aria-label="Evaluation reports">
-      {reports.map(item=><a key={item.path} href={'#'+item.path} aria-current={item===report?'page':undefined}>{item.label}</a>)}
-    </nav><ReportPage/></div> : dashboard ? <Merchant settings={settings} onSave={setSettings}/> : model ? <ModelRoom settings={settings}/> :
-      <Stockroom key={route} settings={settings} initialShop={shop} initialDate={params.get('date')} selectedSku={params.get('sku')}/>}</div>;
+    <SellerHeader page={page} shop={shop} overviewDate={params.get('date') || sellers[shop].fixture.horizon.end}/>
+    {home ? <SellerHome key={shop} shop={shop} settings={settings} params={params}/> : catalog ? <Catalog query={params.get('q') || ''}/> : report ? <div className="reports"><nav className="report-links" aria-label="Evaluation reports">
+      {reports.map(item=><a key={item.path} href={sellerLink(item.path,shop)} aria-current={item===report?'page':undefined}>{item.label}</a>)}
+    </nav><ReportPage/></div> : dashboard ? <Merchant shop={shop} settings={settings} draft={settingsDraft} setDraft={setSettingsDraft} onSave={setSettings}/> : model ? <ModelRoom settings={settings} shop={shop}/> :
+      <Stockroom settings={settings} shop={shop} initialDate={params.get('detailDate') || params.get('date')} selectedSku={params.get('sku')}/>}</div>;
 }
 function sellersIndex(value, fallback) {
   const index = Number(value);

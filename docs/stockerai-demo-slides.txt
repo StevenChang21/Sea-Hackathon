@@ -1,5 +1,5 @@
-Slide 1 | StockerAI: when should a seller reorder?
-A seller can see sales, stock on hand and confirmed deliveries. A sold-out listing hides some demand. StockerAI replays those decisions so the seller can inspect what the policy knew and what it ordered.
+Slide 1 | Reorder Lah: when should a seller reorder?
+A seller can see sales, stock on hand and confirmed deliveries. A sold-out listing hides some demand. Reorder Lah replays those decisions so the seller can inspect what the policy knew and what it ordered.
 
 Slide 2 | The replay desk
 Three Malaysian seller scenarios cover steady demand, a campaign and a demand shift. Pick a seller and seed to compare policies against the same demand. Play by day or week and inspect cost, demand filled and SKU decisions on the selected date.
@@ -18,4 +18,4 @@ Slide 6 | Audit the orders
 Export daily total and non-fulfilled customer orders to CSV. In the eight-day scoring example, 1 June records 2 customer orders and 1 non-fulfilled order. Missing counts stay blank. In unit-only simulations, the export reports sold and unfilled units separately.
 
 Slide 7 | Connecting a model
-A decision service receives seller-visible observations and returns a proposed quantity per SKU. StockerAI applies the seller's order sizing, supplier minimum, caps and daily allowance. The replay shows what was proposed and what entered the delivery schedule. The public demo includes a verified deterministic trace; live model decisions require a configured endpoint.
+A decision service receives seller-visible observations and returns a proposed quantity per SKU. Reorder Lah applies the seller's order sizing, supplier minimum, caps and daily allowance. The replay shows what was proposed and what entered the delivery schedule. The public demo includes a verified deterministic trace; live model decisions require a configured endpoint.
