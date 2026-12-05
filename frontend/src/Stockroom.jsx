@@ -1,0 +1,53 @@
+import React, {useEffect, useState} from 'react';
+import steady from '../../scenarios/S1-clean-steady.json';
+import campaign from '../../scenarios/S3-campaign-transfer.json';
+import shift from '../../scenarios/S5-regime-break.json';
+import {makeWorld, policies, simulate} from './simulation';
+
+const sellers = [
+  {name:'Rumah Rapi', category:'Household essentials', place:'Petaling Jaya', scenario:'Steady demand', fixture:steady, items:['Dish soap','Laundry mesh bag','Floor cleaner']},
+  {name:'Seri Studio', category:'Beauty', place:'Kuala Lumpur', scenario:'Campaign transfer', fixture:campaign, items:['Face cleanser','Lip tint','Sunscreen']},
+  {name:'Kabel Kita', category:'Phone accessories', place:'Johor Bahru', scenario:'Demand shift', fixture:shift, items:['USB-C cable','Phone stand','Power bank']}
+];
+const cash = n => 'RM ' + Math.round(n).toLocaleString('en-MY');
+const dateLabel = date => new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+const colors = ['#126548','#ce621f','#5066ad','#913b69'];
+const policyEntries = Object.entries(policies);
+
+export default function Stockroom() {
+  const [shop, setShop] = useState(0), [key,setKey] = useState('fixed');
+  const [seed,setSeed] = useState(1), [step,setStep] = useState(0);
+  const [runs,setRuns] = useState(null), [error,setError] = useState('');
+  const seller = sellers[shop];
+  useEffect(() => {
+    let current = true;
+    setRuns(null); setError(''); setStep(0);
+    const world = makeWorld(seller.fixture,seed);
+    Promise.all(policyEntries.map(async ([id,policy]) => [id, await simulate(seller.fixture,world,policy)]))
+      .then(pairs => { if(current) setRuns(Object.fromEntries(pairs)); })
+      .catch(e => {if(current) setError(e.message);});
+    return () => {current=false;};
+  },[seller,seed]);
+  const series = runs?.[key], day = series?.[step], end = series ? series.length-1 : 0;
+  const max = runs ? Math.max(1,...Object.values(runs).map(s => s[end].cost)) : 1;
+  return <><header><b>▦ &nbsp; Kedai Stockroom</b><span>SEA Hackathon · Malaysia</span></header>
+    <main><div className="intro"><p className="eyebrow">MERCHANT SIMULATOR</p><h1>Inventory lab</h1>
+    <p>Replay a seller’s trading day and compare replenishment decisions on identical demand.</p></div>
+    <div className="shops">{sellers.map((s,i)=><button className={i===shop?'shop active':'shop'} aria-pressed={i===shop} onClick={()=>setShop(i)} key={s.name}>
+      <small>{s.category}</small><strong>{s.name}</strong><span>{s.place} · {s.scenario}</span></button>)}</div>
+    <section className="toolbar"><label>Decision policy<select value={key} onChange={e=>setKey(e.target.value)}>{policyEntries.map(([k,p])=><option value={k} key={k}>{p.label}</option>)}</select></label>
+    <label>Replay seed<select value={seed} onChange={e=>setSeed(Number(e.target.value))}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
+    <div className="control"><button onClick={()=>setStep(0)}>Reset</button><button disabled={!day || step===end} onClick={()=>setStep(step+1)}>Next day</button><button className="primary" disabled={!day || step===end} onClick={()=>setStep(end)}>Finish run</button></div></section>
+    {error && <p role="alert">{error}</p>}{!day && !error && <p role="status">Preparing replay…</p>}
+    {day && <><div className="metrics">{[['Cumulative cost',cash(day.cost)],['Stockout SKU-days',day.downtime],['Units ordered',day.ordered]].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
+    <section className="panel"><div className="heading"><div><p className="eyebrow">POLICY COMPARISON</p><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
+    <div className="legend">{policyEntries.map(([k,p],i)=><span key={k}><i style={{background:colors[i%4]}}/>{p.label}</span>)}</div>
+    <svg viewBox="0 0 900 150" role="img" aria-label="Cumulative cost curves up to the selected day"><title>Policy cost in RM</title>{[15,70,130].map(y=><line key={y} x1="0" x2="900" y1={y} y2={y} stroke="#d8e4da"/>)}
+    {policyEntries.map(([k],i)=><polyline key={k} fill="none" strokeWidth={k===key?4:2} stroke={colors[i%4]} points={runs[k].slice(0,step+1).map((d,j)=>[(j/end)*888+4,130-d.cost/max*117].join(',')).join(' ')}/>)}<circle cx={step/end*888+4} cy={130-day.cost/max*117} r="4" fill="#182e24"/></svg>
+    <label className="timeline">Replay day {step+1} of {end+1}<input aria-label="Replay day" type="range" min="0" max={end} value={step} onChange={e=>setStep(Number(e.target.value))}/></label>
+    <div className="axis"><span>{dateLabel(series[0].date)}</span><span>{dateLabel(series[end].date)}</span></div></section>
+    <section className="panel"><h2>Daily SKU decisions</h2><div className="scroll"><table><thead><tr>{['Product','Available','Sold','Remaining','Arrived','Ordered'].map(v=><th key={v}>{v}</th>)}</tr></thead>
+    <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]} <small>SKU {r.id}{r.paused?' · paused':''}</small></th>{[r.available,r.sold,r.remaining,r.arrived,r.order].map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></section>
+    <section className="panel"><h2>Scoreboard through {dateLabel(day.date)}</h2><div className="scroll"><table><thead><tr><th>Policy</th><th>Total cost</th><th>Stockout SKU-days</th><th>Units ordered</th></tr></thead><tbody>{policyEntries.map(([k,p])=><tr key={k}><th>{p.label}</th><td>{cash(runs[k][step].cost)}</td><td>{runs[k][step].downtime}</td><td>{runs[k][step].ordered}</td></tr>)}</tbody></table></div></section>
+    <details><summary>Scenario assumptions and scoring</summary><p>Fictional sellers. The replay uses the repository’s {seller.fixture.id} fixture. SKU A, B and C deliveries take 5, 7 and 10 days respectively. Orders are subject to supplier caps. A stockout SKU-day means zero listing stock at day end or a forced closure. Total cost includes lost margin on unfilled simulated demand, RM0.05 per unit held overnight and RM20 per order. Policies see observed sales and inventory, while the evaluator scores hidden demand.</p></details></>}</main></>;
+}
