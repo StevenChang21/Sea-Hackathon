@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from backend.ordinary_demand import DEMAND_PROMPT, propose_demand
 from backend.seller_review import challenge_proposal, disclosed_minimum, seller_proposal
 
 
@@ -23,14 +24,18 @@ same claim. For standing_moq use supplier_moq with the explicit minimum. An unkn
 supports no Record. If accepted_units is positive and below minimum_disclosure's known minimum for
 this SKU, propose supplier_moq with its previous minimum, status "needs_verification", low
 confidence and evidence [<minimum_disclosure id>, <current response id>] in that order.
-Do not infer a new minimum from this acceptance. A one-purchase approval authorizes only that exact purchase and supplies no cap Record. Python applies scope, dates, policy and permissions."""
+Do not infer a new minimum from this acceptance. A one-purchase approval authorizes only that exact purchase and supplies no cap Record. Python applies scope, dates, policy and permissions.""" + DEMAND_PROMPT
 
 
 def propose_review(prompt: str, context: dict) -> dict:
     """Offline reference model for reproducible reviews; accepts the same visible input as an AI."""
     output = {"records": [], "cited_records": [], "question": None}
     if context["phase"] == "review":
-        output["cited_records"] = [r["ref"] for r in context["records"] if r["kind"] in ("supplier_moq", "supplier_cap", "supplier_cap_exception")]
+        output["cited_records"] = [r["ref"] for r in context["records"]
+                                   if r["kind"] in ("supplier_moq", "supplier_cap", "supplier_cap_exception", "ordinary_demand")]
+        demand = propose_demand(context)
+        if demand:
+            output["records"].append(demand)
         options = context.get("question_options", [])
         output["question"] = options[0] if options else None
     elif context["phase"] == "seller_answer":
