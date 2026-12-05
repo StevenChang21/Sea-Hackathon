@@ -19,6 +19,8 @@ export default function Comparison({children}) {
   const datasetPicker = <label>Saved dataset
     <select value={dataset} onChange={event => setDataset(event.target.value)}>
       <option value="default">Default comparison</option>
+      <option value="buyer-orders-live">GPT-5 mini · S3 seeds 1–5 · Next-day delivery</option>
+      <option value="buyer-orders-offline">Offline model · 3 scenarios × 5 seeds · Next-day delivery</option>
       <option value="registered">Measured baselines · Registered delivery</option>
       <option value="next-day">Measured baselines · Next-day delivery</option>
     </select></label>;

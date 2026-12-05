@@ -31,7 +31,7 @@ use action "reassess" and cite the earliest matching ID followed by today's.
 Use only these four fields. Python recalculates the estimate from dated sales."""
 
 
-def ordinary_demand_inputs(day: date, observation: dict, episodes: list, records: list):
+def ordinary_demand_inputs(day: date, observation: dict, episodes: list, records: list, *, campaigns=()):
     """Use the 14-day estimator window plus distinct dates retained by applicable Records."""
     retained = {row["day"]: row for record in records if record["kind"] == "ordinary_demand"
                 for row in record["evidence"]}
@@ -48,7 +48,7 @@ def ordinary_demand_inputs(day: date, observation: dict, episodes: list, records
     evidence = [rows[d] for d in sorted(rows) if d >= since]
     history = [SalesDay(date.fromisoformat(row["day"]), row["units_sold"], row["available_all_day"])
                for row in evidence]
-    result = estimate(history, day + timedelta(days=1), (),
+    result = estimate(history, day + timedelta(days=1), campaigns,
                       retained_dates={date.fromisoformat(d) for d in retained})
     return evidence, history, result
 
@@ -63,6 +63,7 @@ def propose_demand(context: dict) -> dict | None:
     if any(r["kind"] == "ordinary_demand" for r in context["records"]):
         return None
     observations = [ep["observation"] for ep in context["episodes"]] + [context["observation"]]
+    observations = [row for row in observations if row["day"] not in context.get("campaign_dates", ())]
     exact = [row["units_sold"] for row in observations if row["available_all_day"]]
     if len(exact) < 3 or not any(exact):
         return None
@@ -83,6 +84,9 @@ def contradiction(observation: dict, bounds: list[int]) -> str | None:
 
 def propose_revision(record: dict, context: dict) -> dict | None:
     today = context["observation"]
+    campaigns = context.get("campaign_dates", ())
+    if today["day"] in campaigns:
+        return None
     bounds = record["claim"]["expected_range"]
     direction = contradiction(today, bounds)
     if today["day"] <= record["written_on"] or direction is None:
@@ -90,7 +94,8 @@ def propose_revision(record: dict, context: dict) -> dict | None:
     since = record.get("last_assessed_on", record["written_on"])
     candidates = [row for row in record["evidence"] if row["id"] in record.get("pending_contradictions", [])]
     candidates.extend(ep["observation"] for ep in context["episodes"] if ep["observation"]["day"] > since)
-    prior = min((row for row in candidates if row["day"] < today["day"] and contradiction(row, bounds) == direction),
+    prior = min((row for row in candidates if row["day"] not in campaigns and row["day"] < today["day"]
+                 and contradiction(row, bounds) == direction),
                 key=lambda row: row["day"], default=None)
     return {"kind": "ordinary_demand_revision", "supersedes": record["ref"],
             "action": "reassess" if prior else "flag",
@@ -163,6 +168,8 @@ def validate_demand(proposal: dict, context: dict) -> dict:
         if field in proposal and proposal[field] != context[field]:
             raise ValueError(f"Ordinary demand proposal belongs to another {label}.")
     evidence = resolve_evidence(proposal, context)
+    if any(day in context.get("campaign_dates", ()) for day in evidence):
+        raise ValueError("An ordinary demand Record requires ordinary-day observations.")
     exact = [row["units_sold"] for row in evidence.values() if row["available_all_day"]]
     bounds = proposal.get("claim")
     if (not exact or bounds != {"expected_range": [min(exact), max(exact)]}

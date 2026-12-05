@@ -51,12 +51,16 @@ class LoggedDecision(BaseModel):
     model_input: ModelInput | None = None
     cited_records: list[RecordRef]
     opening_receipts: Count | None = None
+    proposed_order_qty: Count | None = None
+    requested_pause: bool | None = None
 
 
 class CapturedRun(SavedRun):
     delivery_timing: DeliveryTiming = "registered"
     world_id: str = Field(min_length=1)
     decisions: list[LoggedDecision]
+    history_scope: Literal["shop", "sku"] = "shop"
+    review_model: str | None = None
 
 
 class Suite(BaseModel):
@@ -75,7 +79,7 @@ def read_suite(path: Path):
 
 def audit_decisions(run, config):
     """Validate log chronology, exact own-history suffix and supplied/cited evidence."""
-    previous = []
+    histories = {}
     points = set()
     replay = []
     allowed_skus = {sku["id"] for sku in config["skus"]}
@@ -90,13 +94,15 @@ def audit_decisions(run, config):
         points.add(point)
         view = step.model_input
         if run.arm in ("control", "context"):
+            previous = histories.setdefault(step.sku if run.history_scope == "sku" else None, [])
             if view is None:
                 raise ValueError(f"Missing model input at {point}.")
             if previous and (not view.history or view.history != previous[-len(view.history):]):
                 raise ValueError(f"Episode history differs from this arm's earlier decisions at {point}.")
             if not previous and view.history:
                 raise ValueError("First decision has an unverified episode history.")
-            previous.append(PublicEntry(date=step.date, sku=step.sku, arm=run.arm, orderQty=step.orderQty,
+            proposed = step.proposed_order_qty if step.proposed_order_qty is not None else step.orderQty
+            previous.append(PublicEntry(date=step.date, sku=step.sku, arm=run.arm, orderQty=proposed,
                                         **view.model_dump(exclude={"history", "available_records"})))
         item = SavedDecision(seed=run.seed, arm=run.arm, orderQty=step.orderQty,
                              available_records=view.available_records if view else [],
@@ -148,6 +154,8 @@ def compare(suite: Suite):
                                      missing_dates=calendar, issues=["Entire run missing"])
                     continue
                 score = score_run(run)
+                if run.review_model:
+                    score["review_model"] = run.review_model
                 del score["windows"]
                 score["issues"] = []
                 arms[arm] = score

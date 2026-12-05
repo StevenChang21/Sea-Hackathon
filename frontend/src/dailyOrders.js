@@ -15,7 +15,8 @@ export function replayOrderRows(runs) {
     const prior = days[index-1];
     const demand = day.demand - (prior?.demand ?? 0);
     const sold = day.sold - (prior?.sold ?? 0);
-    return {date:day.date,arm,units_sold:sold,unfilled_units:demand-sold};
+    return {date:day.date,arm,total_orders:day.total_orders,non_fulfilled_orders:day.non_fulfilled_orders,
+      units_sold:sold,unfilled_units:demand-sold};
   }));
 }
 
