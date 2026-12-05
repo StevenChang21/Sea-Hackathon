@@ -50,7 +50,7 @@ export default function DemandStockChart({series, seller, step, seek, formatDate
       <div className="stock-dates"><span>{formatDate(series[0].date)}</span><span>{formatDate(series[Math.floor(last/2)].date)}</span><span>{formatDate(series[last].date)}</span></div>
     </div>
     <label className="timeline">Replay day {step+1} of {series.length} · {date}
-      <input type="range" aria-label="Replay day" aria-valuetext={'Day '+(step+1)+', '+reading} min="1" max={series.length} value={step+1} onChange={e=>seek(Number(e.target.value)-1)}/></label>
+      <input type="range" aria-label="Demand and stock day" aria-valuetext={'Day '+(step+1)+', '+reading} min="1" max={series.length} value={step+1} onChange={e=>seek(Number(e.target.value)-1)}/></label>
     <div className="stock-reading"><p><strong>{row.demand}</strong> wanted{row.paused && ' · Listing paused'}</p>
       {visibleLines.map(line => <p key={line.label}><span>{line.label}</span><strong>{line.rows[step].closingStock}</strong> left · {line.rows[step].sold} sold</p>)}
     </div>
