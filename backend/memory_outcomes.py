@@ -20,8 +20,10 @@ from backend.stock_review import StockReviewSimulator, SupplierResponse
 # Each quantity is a cohort of distinct, one-unit buyers. A buyer who arrives
 # after the listing sells out cannot place an order. Each fixture has one seed.
 SCENARIOS = {
-    "simple-ordinary": dict(initial_stock=17, history_days=2, minimum=0, one_unit_buyers=[4, 5, 6, 5, 6, 5, 6]),
-    "simple-cap": dict(initial_stock=102, history_days=1, minimum=0, cap=15, one_unit_buyers=[60, 8, 42]),
+    "simple-ordinary": dict(initial_stock=17, history_days=2, minimum=0, review_supplier_cap=True,
+                            one_unit_buyers=[4, 5, 6, 5, 6, 5, 6]),
+    "simple-cap": dict(initial_stock=102, history_days=1, minimum=0, cap=15, review_supplier_cap=True,
+                       seller_disclosed_cap=15, one_unit_buyers=[60, 8, 42]),
     "simple-guardrail": dict(initial_stock=10, history_days=0, minimum=12,
                              one_unit_buyers=[9, 0, 0, 0, 0, 0, 0, 10], opening_oversell_units=11),
     "simple-moq": dict(initial_stock=10, history_days=0, minimum=12, one_unit_buyers=[9, 7, 0, 0, 0, 0, 0]),
@@ -79,17 +81,19 @@ def matched_example(scenario_id, *, model=propose_review, model_name="offline fi
         return units
 
     def seller(day, sku, kind):
-        return SellerAnswer("standing_cap", settings["cap"]) if kind == "supplier_cap" else None
+        if kind == "supplier_cap" and "seller_disclosed_cap" in settings:
+            return SellerAnswer("standing_cap", settings["seller_disclosed_cap"])
+        return None
 
     runs = {}
     with TemporaryDirectory() as folder:
         for arm in ("control", "context"):
             sim = StockReviewSimulator(
                 sku=world["sku"], arm=arm, first_day=FIRST_DAY, initial_stock=settings["initial_stock"],
-                run_id=f"{scenario_id}-v1-seed1-{arm}" if model is propose_review else None,
+                run_id=hashlib.sha256(f"{world_id}/{arm}".encode()).hexdigest() if model is propose_review else None,
                 history_days=settings["history_days"], authorized_units=world["authorized_units"],
                 record_path=Path(folder) / f"{arm}.db", supplier=supplier, model=model,
-                review_supplier_cap="cap" in settings, seller=seller, **RATES)
+                review_supplier_cap=settings.get("review_supplier_cap", False), seller=seller, **RATES)
             days, reviews, failed_orders = [], [], []
             for day, buyers in zip(calendar, settings["one_unit_buyers"], strict=True):
                 oversold = settings.get("opening_oversell_units", 0) if day == FIRST_DAY else 0

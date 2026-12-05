@@ -188,8 +188,7 @@ def demand_records_from_review(output: dict, context: dict, discarded: list[str]
     for proposal in output.get("records", []):
         kind = proposal.get("kind") if isinstance(proposal, dict) else None
         if kind != expected_kind:
-            if revising or kind == "ordinary_demand_revision":
-                discarded.append("Unexpected proposal for the ordinary demand revision phase.")
+            discarded.append(f"Unexpected Record kind for the {context['phase']} phase.")
             continue
         try:
             if pending:

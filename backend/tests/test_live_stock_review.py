@@ -65,7 +65,9 @@ class LiveStockReviewTests(unittest.TestCase):
         control, context = [json.loads(r["input"][1]["content"]) for r in requests]
         self.assertEqual(control.pop("records"), [])
         self.assertEqual([r["kind"] for r in context.pop("records")], ["supplier_moq"])
-        self.assertEqual(control, context)
+        self.assertNotEqual(control["run_id"], context["run_id"])
+        self.assertEqual(json.dumps(control).replace(control["run_id"], "<run>"),
+                         json.dumps(context).replace(context["run_id"], "<run>"))
         report = json.loads(out)
         self.assertEqual((report["source"], report["status"], report["requested_model"]),
                          ("openai_responses", "completed", "selected-model"))
@@ -78,8 +80,8 @@ class LiveStockReviewTests(unittest.TestCase):
             self.assertEqual(result["api_usage"], {"input_tokens": input_tokens, "output_tokens": 17,
                                                    "total_tokens": total})
             self.assertEqual(result["simulated_seller_profit_rm"], "40.00")
-        for secret in (KEY, "713"):
-            self.assertNotIn(secret, str(requests) + out + err)
+        self.assertNotIn(KEY, str(requests) + out + err)
+        self.assertNotRegex(str(requests) + out + err, r"\b713\b")
 
     def test_incomplete_context_generation_preserves_reported_usage_and_fails_the_pair(self):
         calls = []
@@ -108,7 +110,8 @@ class LiveStockReviewTests(unittest.TestCase):
                                      (403, "permission_denied", "model"),
                                      (404, "model_not_found", "model"),
                                      (429, "insufficient_quota", "quota"),
-                                     (429, "rate_limit_exceeded", "rate limit")]:
+                                     (429, "rate_limit_exceeded", "rate limit"),
+                                     (400, "untrusted-" + KEY, "HTTP 400")]:
             with self.subTest(status=status, code=code):
                 calls = []
 
@@ -121,7 +124,15 @@ class LiveStockReviewTests(unittest.TestCase):
                 self.assertNotEqual(exit_code, 0)
                 self.assertIn(advice, err)
                 self.assertNotIn(KEY, out + err)
-                self.assertEqual(json.loads(out)["status"], "failed")
+                report = json.loads(out)
+                self.assertEqual(report["status"], "failed")
+                result = report["arms"]["control"]
+                self.assertIn(advice, result["failure_hint"])
+                self.assertEqual(result["http_status"], status)
+                if status == 400:
+                    self.assertNotIn("api_error_code", result)
+                else:
+                    self.assertEqual(result["api_error_code"], code)
 
     def test_success_requires_a_proposal_response_identity_and_actual_token_counts(self):
         for missing in ("proposal", "usage", "model", "id"):
@@ -138,6 +149,30 @@ class LiveStockReviewTests(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertEqual(json.loads(out)["status"], "failed")
                 self.assertIn("control review failed", err)
+
+    def test_unverified_record_or_citation_fails_with_a_reason_and_actual_usage(self):
+        for arm in ("control", "context"):
+            for fields, reason in (({"records": [{"kind": "invented"}]}, "Record kind"),
+                                   ({"cited_records": ["invented@2"]}, "not supplied"),
+                                   ({"records": [3]}, "Record")):
+                with self.subTest(arm=arm, fields=fields):
+                    calls = iter(("control", "context"))
+
+                    def reply(request):
+                        current = next(calls)
+                        data = response(current, json.loads(request.content))
+                        if current == arm:
+                            data["output"][0]["content"][0]["text"] = json.dumps({**PROPOSAL, **fields})
+                        return httpx.Response(200, json=data)
+
+                    code, out, err = invoke(reply)
+                    result = json.loads(out)["arms"][arm]
+                    self.assertNotEqual(code, 0)
+                    self.assertEqual(result["status"], "failed")
+                    self.assertIn(reason, result["failure_hint"])
+                    self.assertIn(reason, err)
+                    self.assertEqual(result["api_usage"]["total_tokens"], 98 if arm == "control" else 116)
+                    self.assertNotIn("simulated_seller_profit_rm", result)
 
     def test_discarded_seller_question_fails_the_smoke(self):
         def reply(request):

@@ -122,7 +122,7 @@ python -m backend.live_stock_review --model gpt-4.1-mini > live-stock-review.jso
 
 The command makes one generation per arm with the same model, prompt and visible-input format. An offline setup review gives both arms a seller's dated minimum order quantity. The context arm retains the Record for the live review. Each request allows up to 1,024 output tokens and disables automatic retries.
 
-On success the JSON report has `status: "completed"`. Each arm shows its response ID, actual response model, completed proposal and API-reported input, output and total tokens. The separate `simulated_seller_profit_rm` covers the live review day only and equals units sold × unit margin less holding cost and restock fees. A failure exits nonzero, prints guidance to stderr and preserves any reported usage in the JSON. Running the command again can incur additional API usage. Offline replay and ordinary tests run without an API key.
+On success the JSON report has `status: "completed"`. Each arm shows its response ID, actual response model, completed proposal and API-reported input, output and total tokens. The separate `simulated_seller_profit_rm` covers the live review day only and equals units sold × unit margin less holding cost and restock fees. A failure exits nonzero and prints guidance to stderr. The JSON includes the failure hint, any reported usage and, for an API status error, its HTTP status and recognized error code when available. Running the command again can incur additional API usage. Offline replay and ordinary tests run without an API key.
 
 ## Replay one demand Record and compare full closing-review Runs
 
@@ -142,10 +142,12 @@ The [saved full-Run evidence](runs/simple-memory-runs.json.gz) contains four sep
 | --- | ---: | ---: | ---: | --- |
 | Ordinary demand | 163.80 | 158.85 | −4.95 | Context fulfilled one fewer unit |
 | Supplier cap | 539.10 | 539.10 | 0.00 | At the one relevant later review, control repeated the question and context used the cap |
-| Guardrail | 84.90 | 84.90 | 0.00 | Both breached at 1/10 on day seven and recovered to 0/10 on day eight |
+| Guardrail | 44.60 | 44.60 | 0.00 | Both breached at 1/10 on day seven. The day-eight window had no orders |
 | MOQ | 69.15 | 69.15 | 0.00 | Control submitted 1 then 12 on day two. Context submitted 12 first |
 
-Ordinary buyers place one-unit orders while the listing is available. In the guardrail fixture a stale listing also accepts an 11-unit opening order when only 10 units are sellable. The seller cancels that whole order. It contributes one failed order and 11 lost units. Nine distinct one-unit orders are fulfilled on that date. The three-day cap fixture has no complete seven-day window. Question counts pair repeats with later reviews where the same fact was relevant and a dated earlier answer still applied. The export retains original questions, replies, relevance reasons and zero counts.
+Ordinary buyers place one-unit orders while the listing is available. In the guardrail fixture a stale listing also accepts an 11-unit opening order when only 10 units are sellable. The seller cancels that whole order. It contributes one failed order and 11 lost units. Nine distinct one-unit orders are fulfilled on that date. The cancellation makes those sales a lower bound on demand. Without an exact demand observation, both arms pause with one unit left and order zero. The listing stays paused for the rest of the Run.
+
+The seller requests a cap check in both the ordinary-demand and supplier-cap fixtures. The seller answers “unknown” in the former and discloses 15 units in the latter. The three-day cap fixture has no complete seven-day window. Question counts pair repeats with later reviews where the same fact was relevant and a dated earlier answer still applied. The export retains original questions, replies, relevance reasons and zero counts.
 
 To run one pair, pass `--scenario simple-ordinary`, `simple-cap`, `simple-guardrail` or `simple-moq`. Adding `--model MODEL_ID` to `compare` makes fresh OpenAI Responses calls for both arms using `OPENAI_API_KEY`. These are one-day-lead-time simulations. The registered campaign comparison and its replay are documented separately below.
 

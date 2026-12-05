@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from backend.ordinary_demand import demand_records_from_review, ordinary_demand_inputs, propose_revision
 from backend.review_model import (REVIEW_PROMPT, ReviewModel, disclosed_minimum, propose_review,
-                                  validated_moq_record)
+                                  validate_proposal, validated_moq_record)
 from backend.review_records import RecordStore, scoped_id
 from backend.seller_review import (SellerAnswer, applicable_cap, known_minimum, moq_units,
                                    relevant_rules, seller_event, validated_challenge, validated_seller_record)
@@ -116,7 +116,7 @@ class StockReviewSimulator:
         sold = 0 if paused else min(opening_stock, demand)
         closing_stock = opening_stock - sold
         holding_cost = closing_stock * self.holding_cost_per_unit_day
-        available = not paused and closing_stock > 0
+        available = not paused and closing_stock > 0 and not stock_cancellation
         stock = StockState(closing_stock, listing_paused=paused,
                            stock_cancellation=stock_cancellation,
                            sellable_stock_confirmed=delivered > 0 and not stock_cancellation)
@@ -182,8 +182,7 @@ class StockReviewSimulator:
         citations = [*revision_citations, *output.get("cited_records", [])]
         cited = [r["ref"] for r in records if r["ref"] in citations]
         disclosure, _ = known_minimum(context, answers)
-        if self.store:
-            pending.extend(demand_records_from_review(output, context, discarded))
+        pending.extend(demand_records_from_review(output, context, discarded))
         attempts, responses = [], []
         cap = applicable_cap(context, answers)
         decision = supplier_order(decision, moq_units(disclosure), cap, economics)
@@ -192,13 +191,12 @@ class StockReviewSimulator:
         for event in answers:
             reply_output = self._model_output({**context, "phase": "seller_answer",
                                               "seller_answer": event}, discarded)
-            if self.store:
-                for proposal in reply_output.get("records", []):
-                    verified = validated_seller_record(proposal, event)
-                    if verified is None:
-                        discarded.append("Seller Record proposal lacks a matching dated answer.")
-                    else:
-                        pending.append(verified)
+            for proposal in reply_output.get("records", []):
+                verified = validated_seller_record(proposal, event)
+                if verified is None:
+                    discarded.append("Seller Record proposal lacks a matching dated answer.")
+                else:
+                    pending.append(verified)
         approvals = {e["units"] for e in answers if e["kind"] == "purchase_approval"
                      and e["valid_from"] == day}
         for attempt_index in range(2):
@@ -220,14 +218,13 @@ class StockReviewSimulator:
                                          "minimum_disclosure": disclosure},
                                         discarded)
             minimum = disclosed_minimum(event)
-            if self.store:
-                for proposal in output.get("records", []):
-                    record = (validated_moq_record(proposal, event)
-                              or validated_challenge(proposal, disclosure, event))
-                    if record is not None:
-                        pending.append(record)
-                    else:
-                        discarded.append("Supplier MOQ proposal lacks a matching dated disclosure.")
+            for proposal in output.get("records", []):
+                record = (validated_moq_record(proposal, event)
+                          or validated_challenge(proposal, disclosure, event))
+                if record is not None:
+                    pending.append(record)
+                else:
+                    discarded.append("Supplier MOQ proposal lacks a matching dated disclosure.")
             if attempt_index or minimum is None or not response.before_cutoff:
                 break
             disclosure = event
@@ -237,7 +234,7 @@ class StockReviewSimulator:
         accepted = attempts[-1].response.accepted_units if attempts else None
         fee = self.order_fixed_cost if accepted else Decimal(0)
         written = [self.store.save(run_id=self.run_id, supplier_id=self.supplier_id, sku=self.sku,
-                                   day=self.day, record=r) for r in pending]
+                                   day=self.day, record=r) for r in pending] if self.store else []
         review = ClosingReview(self.day, self.sku, delivered, sold, closing_stock, holding_cost,
                                decision, submitted, accepted, fee, tuple(attempts), visible,
                                tuple(records), tuple(cited), tuple(written), tuple(discarded),
@@ -254,13 +251,13 @@ class StockReviewSimulator:
 
     def _model_output(self, context: dict, discarded: list[str]) -> dict:
         try:
-            output = self.model(REVIEW_PROMPT, deepcopy(context))
+            output = validate_proposal(self.model(REVIEW_PROMPT, deepcopy(context)))
         except ValueError as exc:
             discarded.append(f"Invalid model JSON: {exc}")
             return {}
-        if (not isinstance(output, dict) or not isinstance(output.get("records", []), list)
-                or not isinstance(output.get("cited_records", []), list)):
-            discarded.append("Invalid model response structure.")
+        supplied = {record["ref"] for record in context["records"]}
+        if any(ref not in supplied for ref in output.get("cited_records", [])):
+            discarded.append("The model cited a Record version not supplied for this review.")
             return {}
         return output
 
