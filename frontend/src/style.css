@@ -14,3 +14,68 @@ nav{background:white;border-bottom:1px solid var(--line)}nav>div{max-width:1170p
 .compare{font-family:"Plus Jakarta Sans",Inter,Arial,sans-serif}.compare .primary,.compare .control button{border:2px solid #1a71f6;border-radius:12px;padding:12px 24px;font-size:14px;line-height:1.5;font-weight:700;color:#185cc2}.compare .primary{background:#1a71f6;color:white}.compare .eyebrow{color:#245fc0}.compare .toolbar{padding:16px 20px}.comparison-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:22px 0 12px}.policy-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.policy-panel{background:white;border:1px solid #dce2ec;border-radius:16px;padding:22px;color:#1d2939}.policy-panel h2{font-size:1.3rem}.policy-cost{margin:16px 0;background:#f1f5fc;border-radius:12px;padding:15px}.policy-panel:nth-child(2) .policy-cost{background:#eef2ff}.policy-cost strong{display:block;font-size:clamp(1.35rem,3vw,2.5rem);font-variant-numeric:tabular-nums}.policy-panel dl{display:flex;gap:24px}.policy-panel dt,.policy-panel caption{font-size:.88rem;color:#475467}.policy-panel dd{margin:0;font-weight:700}.policy-panel caption{text-align:left;padding:10px 0;font-weight:700}.policy-panel table{font-size:.9rem}.policy-panel th,.policy-panel td{padding:8px 4px}@media(max-width:650px){.policy-pair{gap:8px}.policy-panel{padding:10px;overflow-x:auto}.policy-panel dl{display:grid;gap:6px}.policy-panel h2{font-size:1rem}.policy-panel table{font-size:.8rem}.policy-cost{padding:8px}}
 
 .merchant{max-width:1080px}.merchant-head,.settings-actions,.field-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.merchant-head{justify-content:space-between;margin:12px 0 24px}.merchant h1{font-size:2.3rem;letter-spacing:-.045em}.merchant a,.policy-note a{color:#983618}.merchant-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(240px,1fr);gap:24px}.merchant form,.merchant aside{padding:24px;background:white;border:1px solid #dedad6;border-radius:8px}.merchant aside{align-self:start}.merchant section{border-bottom:1px solid #e9e5e1;padding:0 0 20px;margin-bottom:20px}.merchant h2{font-size:1.15rem;margin:0 0 12px}.merchant label{display:grid;gap:5px;font-size:.94rem}.merchant input:not([type=checkbox]):not([type=radio]){font:inherit;max-width:100%;border:1px solid #c8beb6;border-radius:6px;padding:9px}.merchant input[type=number]{width:9rem}.merchant fieldset{padding:0;border:0;margin:0}.merchant legend{margin-bottom:6px}.merchant .radio-line,.merchant .check-line{display:flex;align-items:center;gap:9px;padding:6px 0}.radio-line span{margin-left:auto;color:#645c55}.merchant input{accent-color:#b34221}.merchant dl div{display:flex;justify-content:space-between;border-bottom:1px solid #eee8e3;padding:8px 0}.merchant dd{font-weight:600;font-variant-numeric:tabular-nums}.policy-note{font-size:.9rem}.merchant small{color:#605750}@media(max-width:700px){.merchant-layout{grid-template-columns:1fr}nav>div{gap:12px}nav a{font-size:.88rem}.merchant form,.merchant aside{padding:16px}}
+
+/* Light dashboard kit: account tabs, action buttons and labelled fields. */
+:root {
+  --blue: #1a71f6;
+  --tint: #d9edff;
+  --ink: #323130;
+  --line: #e2e5ea;
+  --orange: var(--blue);
+}
+body, .compare { font-family: "Plus Jakarta Sans", Inter, "Segoe UI", sans-serif; }
+body { background: #f7f8fa; color: var(--ink); }
+header { background: white; color: var(--ink); border-bottom: 1px solid var(--line); }
+header span, .shop small, .axis, th small, .rule p, .merchant small,
+.intro > p:last-child, .radio-line span { color: #62666e; }
+nav { background: transparent; border: 0; padding: 20px 24px 0; }
+nav > div {
+  max-width: 1122px; gap: 8px; padding: 8px 12px;
+  background: white; border: 1px solid #d1d1d1; border-radius: 14px;
+}
+nav a {
+  flex: 1; align-content: center; text-align: center; color: #62666e;
+  border: 0; border-radius: 8px; padding: 6px; font-size: 14px; font-weight: 700;
+}
+nav a[aria-current], .shop.active { color: #155fce; background: var(--tint); }
+h1, .merchant h1 { font-size: clamp(2rem, 4vw, 3rem); letter-spacing: -.045em; }
+.eyebrow, .merchant a, .policy-note a, .metrics > div:first-child strong,
+.shop.active small { color: #165dbf; }
+.primary, .action, .control button, .settings-actions button {
+  font-size: 14px; font-weight: 700; line-height: 1.5;
+  padding: 12px 24px; border: 2px solid var(--blue); border-radius: 12px;
+}
+.control button, .settings-actions button { color: #165dbf; background: white; }
+button.primary, .control .primary, .settings-actions .primary, .action {
+  color: white; background: var(--blue);
+}
+select, .merchant input:not([type=checkbox]):not([type=radio]) {
+  height: 52px; border: 1.6px solid #d1d1d1; padding: 0 16px;
+  background: white; border-radius: 12px; font-size: 14px;
+}
+.merchant label, .toolbar label { gap: 6px; font-size: 14px; font-weight: 650; }
+.merchant input, .timeline input, progress { accent-color: var(--blue); }
+.shop, .merchant form, .merchant aside, .policy-panel, .panel, .metrics > div {
+  border-color: var(--line); border-radius: 14px; box-shadow: none;
+}
+.metrics > div:first-child, .connection, .policy-cost, .policy-panel:nth-child(2) .policy-cost {
+  background: #edf6ff; border-color: #c3dfff;
+}
+.trading { color: var(--ink); background: white; border: 1px solid var(--line); }
+.trading .eyebrow, .tradegrid .event { color: #165dbf; }
+.tradegrid article, thead, .panel svg { background: #f7f9fc; }
+.tradegrid article, td, th, .merchant section, .merchant dl div { border-color: var(--line); }
+.tradegrid small { color: #62666e; }
+@media (max-width: 700px) {
+  nav { padding: 12px 12px 0; }
+  nav > div { padding: 6px; gap: 4px; }
+  .policy-pair { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .toolbar label:first-child, .toolbar .control { grid-column: 1 / -1; }
+  .toolbar select { min-width: 0; width: 100%; }
+  .toolbar .control { display: grid; grid-template-columns: repeat(2, 1fr); margin: 4px 0 0; }
+  .toolbar .control button { padding-inline: 10px; }
+  .toolbar .control button:only-child { grid-column: 1 / -1; }
+}
