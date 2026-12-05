@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import week from './supplierWeek.json';
+import {sellerLink} from './sellerNavigation';
 import WeekChart, {InfoTip} from './WeekChart';
 import './supplierWeek.css';
 
@@ -76,7 +77,7 @@ function Scorecard({control, context, complete, index}) {
   </section>;
 }
 
-export default function SupplierWeek() {
+export default function SupplierWeek({shop}) {
   const [index,setIndex] = useState(0);
   const [playing,setPlaying] = useState(false);
   const control = week.control[index], context = week.context[index];
@@ -98,7 +99,7 @@ export default function SupplierWeek() {
   }
   return <main className="supplier-week">
     <div className="page-title"><div><h1>Live comparison</h1><p>Recorded supplier-cap replay · 1–7 December 2026 · Offline simulation</p></div>
-      <a href="#/model/sandbox">Model sandbox</a></div>
+      <a href={sellerLink('/model/sandbox',shop)}>Model sandbox</a></div>
     <section className="week-clock" aria-label="Replay controls">
       <div className="week-clock-head"><div><span>Day {index + 1} of {week.control.length} · {shortDate(control.date)}</span>
         <h2>{scenes[index][0]}</h2></div>

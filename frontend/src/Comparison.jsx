@@ -14,7 +14,7 @@ const names = {
 const money = new Intl.NumberFormat("en-MY", {style: "currency", currency: "MYR"});
 const percent = new Intl.NumberFormat("en-MY", {style: "percent", maximumFractionDigits: 1});
 
-export default function Comparison() {
+export default function Comparison({children}) {
   const [dataset, setDataset] = useState("default");
   const datasetPicker = <label>Saved dataset
     <select value={dataset} onChange={event => setDataset(event.target.value)}>
@@ -22,10 +22,10 @@ export default function Comparison() {
       <option value="registered">Measured baselines · Registered delivery</option>
       <option value="next-day">Measured baselines · Next-day delivery</option>
     </select></label>;
-  return <DatasetReport key={dataset} dataset={dataset} picker={datasetPicker}/>;
+  return <DatasetReport key={dataset} dataset={dataset} picker={datasetPicker}>{children}</DatasetReport>;
 }
 
-function DatasetReport({dataset, picker}) {
+function DatasetReport({dataset, picker, children}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [exportArm,setExportArm] = useState("deterministic");
@@ -46,7 +46,7 @@ function DatasetReport({dataset, picker}) {
     return () => controller.abort();
   }, [dataset]);
   if (!data) return <main className="evaluation"><h1>Stock decision comparison</h1>
-    {picker}
+    {children}{picker}
     <p role={error ? "alert" : "status"}>{error || "Calculating the comparison…"}</p></main>;
 
   const report = data.scenarios.find(item => item.id === scenario);
@@ -58,11 +58,12 @@ function DatasetReport({dataset, picker}) {
       <p>{data.source === "fixture" ? "Test fixture · Synthetic outcomes for checking the scorer." : "Saved simulation outcomes"}
         {" · "}{data.delivery_timing === "next-day" ? "Next-day delivery for all SKUs" : "Registered delivery (5/7/10 days)"}
         {" · Base scenario "}<code>{data.scenario_revision.slice(0, 7)}</code></p></div>
-      <div className="score-actions">{picker}<label htmlFor="comparison-scenario">Scenario</label>
+      <div className="score-actions">{picker}<label>Scenario
       <select id="comparison-scenario" value={scenario} onChange={e => setScenario(e.target.value)}>
         {data.scenarios.map(item => <option key={item.id} value={item.id}>{names[item.id]}</option>)}
-      </select><button onClick={() => { setScenario(opening); setSeed(1); }}>Reset</button></div>
+      </select></label><button onClick={() => { setScenario(opening); setSeed(1); }}>Reset</button></div>
     </header>
+    {children}
     <section className="score-summary" aria-label="Scenario result">
       <div><h2>Gap closed</h2><strong>{report.gap_closed === null ? "N/A" : percent.format(report.gap_closed)}</strong></div>
       <div><h2>Eligible seeds</h2><b>{report.eligible_seeds} of {report.seeds.length}</b></div>

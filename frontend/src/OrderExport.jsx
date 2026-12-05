@@ -1,5 +1,6 @@
 import React from 'react';
 import {dailyOrderCsv,replayOrderRows,savedOrderRows} from './dailyOrders.js';
+import {sellerLink} from './sellerNavigation';
 
 function download(rows,scenario,seed,source,filename) {
   const csv = dailyOrderCsv(rows,{scenario,seed,source});
@@ -19,9 +20,9 @@ export function SavedOrderExport({score,source}) {
       [score.scenario_id,score.seed,score.arm,'daily-orders.csv'].join('-'))}>Export daily orders CSV</button>;
 }
 
-export function ReplayOrderExport({scenario,seed,runs}) {
+export function ReplayOrderExport({scenario,seed,runs,shop}) {
   return <div className="order-export"><button type="button" disabled={!Object.values(runs).some(days=>days?.length)}
     onClick={()=>download(replayOrderRows(runs),scenario,seed,'simulated-units',
       [scenario,seed,...Object.keys(runs),'daily-units.csv'].join('-'))}>Export daily CSV</button>
-    <small>Units sold and unfilled per day. Customer order counts are unavailable in this replay. <a href="#/evaluation">Export recorded customer orders</a>.</small></div>;
+    <small>Units sold and unfilled per day. Customer order counts are unavailable in this replay. <a href={sellerLink('/evaluation',shop)}>Export recorded customer orders</a>.</small></div>;
 }

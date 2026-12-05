@@ -77,14 +77,21 @@ class ClosingStockReviewTests(unittest.TestCase):
             (2, 4, Decimal("0.20"), 0),
         ):
             with self.subTest(demand=demand):
-                simulator = review_simulator(lambda day, sku, quantity: quantity, initial_stock=16)
+                simulator = review_simulator(lambda day, sku, quantity: quantity, authorized_units=6, initial_stock=16)
                 simulator.run_day(demand=6)  # Fully available evidence before the cancellation.
                 tonight = simulator.run_day(demand=6, stock_cancellation=True)
                 self.assertTrue(tonight.decision.pauseListing)
-                self.assertEqual(tonight.accepted_units, 2)
+                self.assertTrue(tonight.decision.unknown_sellable_stock)
+                self.assertIsNone(tonight.accepted_units)
+                waiting = simulator.run_day(demand=0)
+                self.assertTrue(waiting.decision.unknown_sellable_stock)
+                self.assertIsNone(waiting.accepted_units)
+                counted = simulator.run_day(demand=0, confirmed_sellable_units=0)
+                self.assertTrue(counted.decision.pauseListing)
+                self.assertEqual((counted.closing_stock, counted.accepted_units), (0, 6))
 
                 tomorrow = simulator.run_day(demand=demand)
-                self.assertEqual((tomorrow.delivered_units, tomorrow.units_sold), (2, demand))
+                self.assertEqual((tomorrow.delivered_units, tomorrow.units_sold), (6, demand))
                 self.assertEqual((tomorrow.closing_stock, tomorrow.holding_cost),
                                  (closing_stock, holding_cost))
                 self.assertEqual((tomorrow.decision.orderQty, tomorrow.decision.pauseListing),

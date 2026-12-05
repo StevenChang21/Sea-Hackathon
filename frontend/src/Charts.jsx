@@ -32,7 +32,7 @@ export function CostChart({runs,entries,selected,step,formatDate}) {
   const reading = entries.map(([key,policy])=>policy.label+' '+ringgit.format(runs[key][focused].cost)).join(', ');
   const x = i => 2+96*i/Math.max(1,last);
   const y = cost => 96-92*cost/peak;
-  const color = i => entries[i][0]===selected ? '#1675ad' : ['#596165','#8b7652','#707b8c'][i%3];
+  const color = i => entries[i][0]===selected ? '#1675ad' : ['#596165','#8b7652','#707b8c','#5b7743'][i%4];
   const points = (key,from,to) => runs[key].slice(from,to+1).map((day,i)=>x(i+from)+','+y(day.cost)).join(' ');
   function inspectPoint(event) {
     const bounds=event.currentTarget.getBoundingClientRect();

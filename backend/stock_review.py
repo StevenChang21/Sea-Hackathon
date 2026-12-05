@@ -105,21 +105,29 @@ class StockReviewSimulator:
         self.order_fixed_cost = order_fixed_cost
         self._incoming = 0
         self._paused = False
+        self._awaiting_stock_count = False
         self._episodes: list[dict] = []
 
     def run_day(self, *, demand: int, stock_cancellation: bool = False,
-                seller_notice: SellerAnswer | None = None) -> ClosingReview:
+                seller_notice: SellerAnswer | None = None,
+                confirmed_sellable_units: int | None = None) -> ClosingReview:
         """Post yesterday's receipt before selling, then review today's closing stock."""
+        if confirmed_sellable_units is not None and (
+                type(confirmed_sellable_units) is not int or confirmed_sellable_units < 0):
+            raise ValueError("A confirmed closing stock count must be a nonnegative whole number.")
         delivered = self._incoming
         opening_stock = self.stock + delivered
         paused = self._paused and delivered == 0
         sold = 0 if paused else min(opening_stock, demand)
-        closing_stock = opening_stock - sold
+        listing_stock = opening_stock - sold
+        closing_stock = listing_stock if confirmed_sellable_units is None else confirmed_sellable_units
         holding_cost = closing_stock * self.holding_cost_per_unit_day
-        available = not paused and closing_stock > 0 and not stock_cancellation
-        stock = StockState(closing_stock, listing_paused=paused,
-                           stock_cancellation=stock_cancellation,
-                           sellable_stock_confirmed=delivered > 0 and not stock_cancellation)
+        stock_risk = stock_cancellation or self._awaiting_stock_count
+        available = not paused and min(listing_stock, closing_stock) > 0 and not stock_risk
+        stock = StockState(listing_stock, listing_paused=paused,
+                           stock_cancellation=stock_risk,
+                           sellable_stock_confirmed=delivered > 0 and not stock_risk,
+                           confirmed_sellable_units=confirmed_sellable_units)
         day = self.day.isoformat()
         prefix = scoped_id(self.run_id, self.supplier_id, self.sku, day)
         visible = {"id": f"{prefix}/sales", "run_id": self.run_id, "sku": self.sku, "day": day,
@@ -127,6 +135,8 @@ class StockReviewSimulator:
                    "closing_stock": closing_stock, "listing_paused": paused,
                    "demand_type": "exact" if available else "lower_bound" if sold else "unknown",
                    "stock_cancellation": stock_cancellation, "available_all_day": available}
+        if confirmed_sellable_units is not None:
+            visible["confirmed_sellable_units"] = confirmed_sellable_units
         recent = self._episodes[-self.history_days:] if self.history_days else []
         records = self.store.applicable(self.run_id, self.supplier_id, self.sku, self.day) if self.store else []
         context = {"phase": "review", "run_id": self.run_id, "supplier_id": self.supplier_id,
@@ -244,6 +254,7 @@ class StockReviewSimulator:
                                     "supplier_responses": responses, "seller_questions": questions,
                                     "seller_answers": answers, "restock_fee": str(fee)}]
         self._paused = decision.pauseListing
+        self._awaiting_stock_count = decision.unknown_sellable_stock
         self.stock = closing_stock
         self._incoming = accepted or 0
         self.day += timedelta(days=1)
