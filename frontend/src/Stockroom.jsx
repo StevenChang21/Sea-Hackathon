@@ -40,21 +40,25 @@ export default function Stockroom({settings}) {
   }, [playing, day, step, end, speed]);
 
   return <>
-    <main><div className="intro"><p className="eyebrow">BASELINE SIMULATOR</p><h1>Inventory simulator</h1>
-    <p>Replay a seller’s trading day and compare replenishment decisions on identical demand.</p></div>
-    <div className="shops">{sellers.map((s,i)=><button className={i===shop?'shop active':'shop'} aria-pressed={i===shop} onClick={()=>setShop(i)} key={s.name}>
-      <small>{s.category}</small><strong>{s.name}</strong><span>{s.place} · {s.scenario}</span></button>)}</div>
+    <main><div className="page-title"><div><h1>Inventory simulator</h1><p>{seller.place} · {seller.category} · {seller.scenario}</p></div>
+    <label>Seller<select value={shop} onChange={e=>setShop(+e.target.value)}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name}</option>)}</select></label></div>
+    {day && <dl className="kpi-strip">{[
+      ['Cumulative cost',cash(day.cost),'Through '+dateLabel(day.date)],
+      ['Units ordered',day.ordered,'All three SKUs'],
+      ['Demand filled',day.demand?(100*day.sold/day.demand).toFixed(1)+'%':'No demand','Target ≥ '+settings.fillTarget+'%'],
+      ['Stockout rate',(100*day.downtime/day.skuDays).toFixed(1)+'%',day.downtime+' SKU-days · target ≤ '+settings.stockoutTarget+'%']
+    ].map(([label,value,note])=><div key={label}><dt>{label}</dt><dd>{value}</dd><small>{note}</small></div>)}</dl>}
     <section className="toolbar"><label>Decision policy<select value={key} onChange={e=>setKey(e.target.value)}>{policyEntries.map(([k,p])=><option value={k} key={k}>{p.label}</option>)}</select></label>
     <label>Replay seed<select value={seed} onChange={e=>setSeed(Number(e.target.value))}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
     <label>Replay speed<select value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[1,2,4].map(n=><option value={n} key={n}>{n}×</option>)}</select></label><div className="control"><button className="primary" disabled={!day} onClick={()=>{if(step===end)setStep(0);setPlaying(!playing);}}>{playing?"Pause replay":step===end?"Replay again":"Play live replay"}</button><button onClick={()=>seek(0)}>Reset</button><button disabled={!day || step===end} onClick={()=>seek(step+1)}>Next day</button><button disabled={!day || step===end} onClick={()=>seek(end)}>Finish run</button></div></section>
-    {day && <section className="trading"><div className="heading"><div><p className="eyebrow">SHOP ACTIVITY</p><h2>{seller.name} · {dateLabel(day.date)}</h2></div><span className={playing?"onair running":"onair"}>{playing?"Replay running":step===end?"Replay complete":"Replay paused"} · Day {step+1}</span></div><div className="tradegrid" key={day.date}>{day.rows.map((r,i)=><article key={r.id}><small>SKU {r.id}</small><h3>{seller.items[i]}</h3><strong>{r.sold} <small>units sold</small></strong><p>{r.paused?"Listing paused":r.remaining===0?"Sold out at day end":r.remaining+" units left"}</p>{r.arrived>0 && <p className="event">Delivery received · {r.arrived} units</p>}{r.order>0 && <p className="event">Restock ordered · {r.order} units</p>}</article>)}</div></section>}
     <aside className="rule"><strong>{policies[key].label}</strong><p>{explanations[key]}</p></aside>
     {error && <p role="alert">{error}</p>}{!day && !error && <p role="status">Preparing replay…</p>}
-    {day && <><div className="metrics">{[['Cumulative cost',cash(day.cost)],['Stockout SKU-days',day.downtime],['Units ordered',day.ordered],['Demand filled · target ≥ '+settings.fillTarget+'%',day.demand?(100*day.sold/day.demand).toFixed(1)+'%':'—'],['Stockout rate · target ≤ '+settings.stockoutTarget+'%',(100*day.downtime/day.skuDays).toFixed(1)+'%']].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
-    <div className="analytics-grid"><section className="panel"><div className="heading"><div><p className="eyebrow">POLICY COMPARISON</p><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
+    {day && <>
+    <div className="analytics-grid"><section className="panel"><div className="heading"><div><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
     <CostChart runs={runs} entries={policyEntries} selected={key} step={step} formatDate={dateLabel}/>
     <label className="timeline">Replay day {step+1} of {end+1}<input aria-label="Replay day" type="range" min="0" max={end} value={step} onChange={e=>seek(Number(e.target.value))}/></label>
     <div className="axis"><span>{dateLabel(series[0].date)}</span><span>{dateLabel(series[end].date)}</span></div></section><section className="panel"><DemandChart day={day} target={settings.fillTarget}/></section></div>
+    {day && <section className="trading"><div className="heading"><div><h2>{seller.name} · {dateLabel(day.date)}</h2></div><span className={playing?"onair running":"onair"}>{playing?"Replay running":step===end?"Replay complete":"Replay paused"} · Day {step+1}</span></div><div className="tradegrid" key={day.date}>{day.rows.map((r,i)=><article key={r.id}><small>SKU {r.id}</small><h3>{seller.items[i]}</h3><strong>{r.sold} <small>units sold</small></strong><p>{r.paused?"Listing paused":r.remaining===0?"Sold out at day end":r.remaining+" units left"}</p>{r.arrived>0 && <p className="event">Delivery received · {r.arrived} units</p>}{r.order>0 && <p className="event">Restock ordered · {r.order} units</p>}</article>)}</div></section>}
     <section className="panel"><h2>Daily SKU decisions</h2><div className="scroll"><table><thead><tr>{['Product','Available','Sold','Remaining','Arrived','Ordered'].map(v=><th key={v}>{v}</th>)}</tr></thead>
     <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]} <small>{r.reason} · SKU {r.id}{r.paused?' · paused':''}</small></th>{[r.available,r.sold,r.remaining,r.arrived,r.order].map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></section>
     <section className="panel"><h2>Scoreboard through {dateLabel(day.date)}</h2><div className="scroll"><table><thead><tr><th>Policy</th><th>Total cost</th><th>Stockout SKU-days</th><th>Units ordered</th></tr></thead><tbody>{policyEntries.map(([k,p])=><tr key={k}><th>{p.label}</th><td>{cash(runs[k][step].cost)}</td><td>{runs[k][step].downtime}</td><td>{runs[k][step].ordered}</td></tr>)}</tbody></table></div></section>

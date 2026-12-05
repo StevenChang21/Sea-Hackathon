@@ -59,7 +59,7 @@ export default function ModelRoom({settings}) {
     finally {if(active.current===control) active.current=null;}
   }
   const running = status==='Running';
-  return <main className="compare"><div className="intro"><p className="eyebrow">MODEL SIMULATOR</p><h1>Live comparison</h1><p>Follow each policy’s orders and stockouts on the same trading day.</p></div>
+  return <main className="compare"><div className="page-title"><div><h1>Live comparison</h1><p>{seller.name} · {seller.place} · {seller.scenario}</p></div></div>
     <section className="panel toolbar"><label>Seller<select value={shop} disabled={running} onChange={e=>{reset();setShop(+e.target.value);}}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name} · {s.category}</option>)}</select></label>
       <label>Replay seed<select value={seed} disabled={running} onChange={e=>{reset();setSeed(+e.target.value);}}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
       <div className="control">{running ? <button onClick={()=>{active.current?.abort();setStatus('Stopped');}}>Stop run</button> : <button className="primary" disabled={!config} onClick={run}>{config?.endpoint?'Run comparison':'Play baseline preview'}</button>}</div></section>
