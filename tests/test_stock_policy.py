@@ -72,6 +72,41 @@ class StockPolicyTests(unittest.TestCase):
         received = replace(paused, listing_stock=10, confirmed_inbound=(), sellable_stock_confirmed=True)
         self.assertFalse(decide(due, [], (), received, {}).pauseListing)
 
+    def test_cancellation_through_stock_count_restock_and_reopening(self):
+        history = [SalesDay(DAY - ONE_DAY, 3, True)]
+        replies = {"lead_time": 2, "supplier_cap": 40}
+        damaged = StockState(30, stock_cancellation=True)
+        decision = decide(DAY, history, (), damaged, replies)
+        self.assertTrue(decision.pauseListing)
+        self.assertTrue(decision.unknown_sellable_stock)
+        self.assertEqual((decision.orderQty, decision.reason), (0, "unknown sellable stock"))
+
+        counted = replace(damaged, listing_paused=decision.pauseListing, confirmed_sellable_units=0)
+        order_day = DAY + ONE_DAY
+        order = decide(order_day, history, (), counted, replies)
+        self.assertTrue(order.pauseListing)
+        self.assertFalse(order.unknown_sellable_stock)
+        self.assertEqual(order.orderQty, 6)
+
+        due = order_day + 2 * ONE_DAY
+        waiting = replace(counted, confirmed_inbound=((due, order.orderQty),))
+        repeat = decide(order_day, history, (), waiting, replies)
+        self.assertEqual(repeat.orderQty, 0)
+        self.assertTrue(decide(due, history, (), waiting, replies).pauseListing)
+
+        received = replace(waiting, confirmed_inbound=(), confirmed_sellable_units=order.orderQty)
+        reopened = decide(due, history, (), received, replies)
+        self.assertFalse(reopened.pauseListing)
+        self.assertFalse(reopened.unknown_sellable_stock)
+        self.assertEqual(reopened.orderQty, 6)
+
+    def test_positive_correction_uses_exact_count_for_restock(self):
+        history = [SalesDay(DAY - ONE_DAY, 3, True)]
+        corrected = StockState(30, listing_paused=True, confirmed_sellable_units=8)
+        result = decide(DAY, history, (), corrected, {"lead_time": 2, "supplier_cap": 40})
+        self.assertFalse(result.pauseListing)
+        self.assertEqual(result.orderQty, 4)
+
     def test_campaign_lift_survives_censored_campaign(self):
         sep, nov, dec = [date(2026, m, m) for m in (9, 11, 12)]
         campaigns = {sep, nov, dec}

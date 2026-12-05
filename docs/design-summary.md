@@ -31,6 +31,8 @@ The deterministic arm asks the scripted seller for lead time and supplier cap be
 
 Pause when a listing still accepts orders, seller-visible evidence indicates it cannot fulfil them, and replenishment will come too late. A listing already blocking checkout at zero needs no additional pause. Resume after a visible receipt or stock correction confirms sellable units.
 
+For damaged-stock recovery, size the restock from the seller's current count of sellable units, including receipts already posted. A confirmed zero starts the calculation at zero. While the count is unknown, return a zero order with `unknown_sellable_stock` set so the caller can distinguish a deferred decision from sufficient stock.
+
 | Policy example | Expected decision |
 |---|---|
 | Every day in the 14-day window was stocked out | Demand is unknown. Return `orderQty = 0` with reason “insufficient demand evidence.” Fourteen eligible zero-sales days also yield a zero order, with estimated demand of 0 units/day. |
