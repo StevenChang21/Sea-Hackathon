@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {sellers} from './sellers';
+import {makeWorld, policies, simulate} from './simulation';
 
 const art = ['household', 'beauty', 'accessories'];
 const paths = {
@@ -20,58 +21,77 @@ function Icon({name}) {
 function inventory(shop, sku) {
   return '#/inventory?shop=' + shop + (sku ? '&sku=' + encodeURIComponent(sku) : '');
 }
-const tools = [
-  ['box','Inventory','#/inventory'], ['calendar','Campaign replay','#/evaluation/replay'],
-  ['chart','Live comparison','#/model'], ['layers','Run scores','#/evaluation'],
-  ['trace','Policy trace','#/evaluation/policy'], ['shop','Shop settings','#/dashboard']
-];
-
-export function SellerHeader({query, name}) {
-  const [term,setTerm] = useState(query);
-  useEffect(() => setTerm(query),[query]);
-  function search(event) {
-    event.preventDefault();
-    location.hash = '/search?q=' + encodeURIComponent(term.trim());
-  }
-  return <header className="market-header"><div className="market-width">
-    <div className="utility-bar"><div><a href="#/">Seller Centre</a><a href="#/inventory">Inventory</a>
-      <a href="#/comparison">Evaluations</a></div><div><span>Malaysia · MYR</span><a href="#/dashboard">{name || 'Shop settings'}</a></div></div>
-    <div className="market-mast"><a className="market-brand" href="#/" aria-label="StockerAI home"><Icon name="box"/>StockerAI</a>
-      <div className="market-search-area"><form role="search" onSubmit={search}>
-        <input type="search" aria-label="Search products, shops or categories" placeholder="Search products, shops or categories"
-          value={term} onChange={e=>setTerm(e.target.value)}/><button aria-label="Search"><Icon name="search"/></button>
-      </form><div className="search-links">{sellers.map((s,i)=><a key={s.name} href={inventory(i)}>{s.category}</a>)}</div></div>
-      <a className="my-shops" href="#/search" aria-label="Browse shops"><Icon name="shop"/><span>Shops</span></a>
-    </div>
+export function SellerHeader({page,shop}) {
+  const links = [
+    ['Dashboard','#/?shop='+shop,!page || page==='/'],
+    ['Inventory',inventory(shop),page==='/inventory'],
+    ['Evaluations','#/comparison',page==='/comparison' || page?.startsWith('/evaluation')],
+    ['Settings','#/dashboard',page==='/dashboard']
+  ];
+  return <header className="market-header"><div className="seller-bar">
+    <a className="market-brand" href="#/" aria-label="StockerAI home"><Icon name="box"/>StockerAI</a>
+    <span className="centre-label">Seller Centre</span>
+    <nav aria-label="Seller navigation">{links.map(([label,href,active])=>
+      <a key={label} href={href} aria-current={active?'page':undefined}>{label}</a>)}</nav>
   </div></header>;
 }
 
-export function SellerHome() {
-  return <main className="market-home">
-    <section className="market-hero-grid" aria-label="Campaign and inventory tools">
-      <div className="market-hero">
-        <div className="market-hero-copy"><span className="campaign-date"><Icon name="calendar"/>December campaign</span>
-          <h1>Plan your<br/><em>12.12 restock.</em></h1>
-          <p>Review Seri Studio’s stock decisions ahead of the December campaign.</p>
-          <a className="market-cta" href="#/inventory?shop=1&date=2026-12-02">Review campaign stock <Icon name="arrow"/></a>
-        </div>
+const dateLabel = value => new Date(value+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+const total = (rows,key) => rows.reduce((sum,row)=>sum+row[key],0);
+
+export function SellerHome({shop,settings}) {
+  const seller = sellers[shop];
+  const [days,setDays] = useState(null);
+  const [error,setError] = useState('');
+  const [period,setPeriod] = useState(7);
+  const [selection,setSelection] = useState(null);
+  useEffect(()=>{
+    let current = true;
+    const world = makeWorld(seller.fixture,1);
+    simulate(seller.fixture,world,policies.fixed,undefined,settings)
+      .then(result=>{if(current) setDays(result);})
+      .catch(reason=>{if(current) setError(reason.message);});
+    return ()=>{current=false;};
+  },[seller,settings]);
+
+  const windowDays = days?.slice(-period) || [];
+  const day = windowDays.find(item=>item.date===selection) || windowDays.at(-1);
+  const dailySales = windowDays.map(item=>total(item.rows,'sold'));
+  const peak = Math.max(1,...dailySales);
+  const inventoryUrl = day && (inventory(shop)+'&date='+day.date);
+  return <main className="seller-dash">
+    <div className="dash-title"><div><h1>Shop overview</h1><p>{seller.category} · {seller.place}</p></div>
+      <label>Active shop<select value={shop} onChange={event=>{location.hash='/?shop='+event.target.value;}}>
+        {sellers.map((entry,index)=><option key={entry.name} value={index}>{entry.name}</option>)}</select></label></div>
+    {error ? <p role="alert">{error}</p> : !day ? <p role="status">Loading shop activity…</p> : <>
+      <div className="dash-date"><Icon name="calendar"/><span>Simulated trading day · <strong>{dateLabel(day.date)} {day.date.slice(0,4)}</strong></span></div>
+      <dl className="dash-stats">{[
+        ['box','Stock at close',total(day.rows,'remaining'),'units available'],
+        ['chart','Units sold',total(day.rows,'sold'),'units sold this day'],
+        ['layers','Restock orders',total(day.rows,'order'),'units ordered'],
+        ['shop','Listings to review',day.rows.filter(row=>row.paused || row.remaining===0).length,'paused or sold out']
+      ].map(([icon,label,value,note])=><div key={label}><dt><Icon name={icon}/>{label}</dt><dd>{value}</dd><small>{note}</small></div>)}</dl>
+      <div className="dash-columns">
+        <section className="dash-card"><div className="dash-heading"><h2>Sales activity</h2>
+          <div role="group" aria-label="Sales period" className="dash-toggle">{[7,14].map(value=>
+            <button key={value} aria-pressed={period===value} onClick={()=>setPeriod(value)}>{value} days</button>)}</div></div>
+          <p>{dailySales.reduce((sum,value)=>sum+value,0)} units sold · {dateLabel(windowDays[0].date)} – {dateLabel(windowDays.at(-1).date)}</p>
+          <div className="sales-bars" role="group" aria-label="Select a trading day">{windowDays.map((entry,index)=>
+            <button key={entry.date} aria-label={dateLabel(entry.date)+', '+dailySales[index]+' units sold'} aria-pressed={entry.date===day.date}
+              onClick={()=>setSelection(entry.date)}><span>{dailySales[index]}</span><i style={{height:Math.max(2,80*dailySales[index]/peak)+'px'}}/></button>)}</div>
+          <div className="dash-axis"><span>{dateLabel(windowDays[0].date)}</span><span>Select a day to inspect stock</span><span>{dateLabel(windowDays.at(-1).date)}</span></div>
+        </section>
+        <section className="dash-card shop-profile"><img src={'/catalog/'+art[shop]+'.webp'} alt=""/><div><h2>{seller.name}</h2>
+          <p>{seller.place} · {seller.items.length} products</p><a href={inventoryUrl}>Open inventory <Icon name="arrow"/></a></div>
+        </section>
       </div>
-      <div className="feature-stack">
-        <a className="feature-tile feature-inventory" href="#/inventory"><Icon name="box"/>
-          <span>Stock management</span><h2>Inventory overview</h2><b>Open inventory <Icon name="arrow"/></b></a>
-        <a className="feature-tile feature-compare" href="#/comparison"><Icon name="chart"/>
-          <span>Performance</span><h2>Compare stock policies</h2><b>View results <Icon name="arrow"/></b></a>
-      </div>
-    </section>
-    <nav className="market-tools" aria-label="Seller tools">{tools.map(([icon,label,href])=>
-      <a href={href} key={label}><i><Icon name={icon}/></i>{label}</a>)}</nav>
-    <section aria-labelledby="shop-heading" className="market-shops">
-      <div className="market-section-title"><div><h2 id="shop-heading">Shop by category</h2><p>{sellers.length} shops · {sellers.reduce((total,seller)=>total+seller.items.length,0)} products</p></div><a href="#/search">Browse all <Icon name="arrow"/></a></div>
-      <div className="shop-grid">{sellers.map((s,i)=><a href={inventory(i)} key={s.name} className="shop-card">
-        <img src={'/catalog/'+art[i]+'.webp'} alt="" width="220" height="220"/>
-        <div><small>{s.name}</small><h3>{s.category}</h3><span><Icon name="pin"/>{s.place}</span></div><Icon name="arrow"/>
-      </a>)}</div>
-    </section>
+      <section className="dash-card dash-sheet"><div className="dash-heading"><h2>Product stock</h2><span>{dateLabel(day.date)} · Closing balance</span></div>
+        <div className="dash-scroll"><table><thead><tr><th scope="col">Product</th><th scope="col">Sold</th><th scope="col">At close</th><th scope="col">Listing status</th></tr></thead>
+        <tbody>{day.rows.map((row,i)=><tr key={row.id}><th scope="row"><a href={inventoryUrl+'&sku='+encodeURIComponent(row.id)}>{seller.items[i]} <Icon name="arrow"/></a></th>
+          <td>{row.sold}</td><td>{row.remaining}</td><td><span className={row.paused || !row.remaining?'status-attention':'status-available'}>{row.paused?'Paused':row.remaining?'In stock':'Sold out'}</span></td></tr>)}</tbody></table></div>
+      </section>
+      <div className="dash-footer"><span>Fixed reorder point · Seed 1</span><a href="#/model">Open live comparison →</a></div>
+    </>}
   </main>;
 }
 

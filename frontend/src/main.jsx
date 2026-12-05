@@ -46,8 +46,8 @@ function App() {
   useEffect(() => { document.title = pageName + ' · StockerAI'; }, [pageName]);
   const shop = sellersIndex(params.get('shop'),settings.seller);
   return <div className="workspace market-workspace">
-    <SellerHeader name={settings.name} query={catalog ? params.get('q') || '' : ''}/>
-    {home ? <SellerHome/> : catalog ? <Catalog query={params.get('q') || ''}/> : report ? <div className="reports"><nav className="report-links" aria-label="Evaluation reports">
+    <SellerHeader page={page} shop={shop}/>
+    {home ? <SellerHome key={shop} shop={shop} settings={settings}/> : catalog ? <Catalog query={params.get('q') || ''}/> : report ? <div className="reports"><nav className="report-links" aria-label="Evaluation reports">
       {reports.map(item=><a key={item.path} href={'#'+item.path} aria-current={item===report?'page':undefined}>{item.label}</a>)}
     </nav><ReportPage/></div> : dashboard ? <Merchant settings={settings} onSave={setSettings}/> : model ? <ModelRoom settings={settings}/> :
       <Stockroom key={route} settings={settings} initialShop={shop} initialDate={params.get('date')} selectedSku={params.get('sku')}/>}</div>;
