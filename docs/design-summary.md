@@ -156,6 +156,23 @@ Open on the saved S3, seed 1 decision for SKU C on 2 December 2026. With the reg
 
 For Test 4, save the ID and exact version of each Record supplied to the agent at each decision. Also save which of those versions the agent explicitly cited. The replay shows these as “Available to the agent” and “Cited for this decision.” Resolve both lists against the saved versions, including when a later decision supersedes a Record. An empty citation list stays empty.
 
+### Live comparison judge walkthrough
+
+Open **Live comparison** and choose **Play week**. The left pane follows the Control arm with its recent Episode log. The right follows the Context arm with the same stock policy and its saved Records. Playback pauses on 3 December so the presenter can compare the repeat question with the original seller disclosure. Choose **Continue** to play through to the weekly scorecard. Select any date to revisit it.
+
+The original supplier-cap example covers 1–3 December. For this recorded week, an offline simulation repeats that example’s daily buyer counts (60, 8, 42) through 7 December. Both arms start with 102 units of one product, a one-day recent log and the same supplier. Run `python -m backend.supplier_week` from the repository root to reproduce the bundled replay.
+
+| Stop | What to show | What to say |
+|---|---|---|
+| 1 Dec · First order | Both agents propose 18 units before checking the cap. Both ask the seller and order 15. | “The supplier will accept at most 15 units per order. Both agents hear that from the seller today. Watch what happens the next time they need that answer.” |
+| 2 Dec · Delivery | The 15 units arrive. Eight sell. Neither agent places an order. | “It’s a quiet day. The shop has enough stock, so neither agent needs to interrupt the seller.” |
+| 3 Dec · The cap matters again | After 42 sales, seven units remain. Control asks about the cap again. Context uses the seller’s dated answer. Both order 15. | “Same shelf, same order. On the left, the seller has to answer again. On the right, the agent can show where it got the answer.” |
+| 4 Dec · A sellout hides demand | On the graph, show the prior estimate of 25 and observed sales of 22, then select **Reveal simulated demand**. | “Both agents estimated 25 units before the shop opened. All 22 available units sold. We can see that buyers wanted 60 because we’re judging the simulation. The agents only saw the sellout.” |
+| 5–6 Dec · Another interruption | Control asks about the cap again on 5 Dec. Context uses the existing answer. Both submit one unit that day. | “Even a small order can prompt a repeat check. By the weekend, our agent has spared the seller two interruptions.” |
+| 7 Dec · Weekly result | Over four relevant later reviews, Control repeats the question twice and Context never repeats it. Each earns RM759.75 simulated profit, incurs RM640.25 stock decision cost and records 0 non-fulfilled orders out of 156 placed. | “The seller earned the same profit, placed the same restocks and answered two fewer questions. That’s the improvement we measured this week.” |
+
+If a judge asks how stockouts can coexist with 0% non-fulfilment, point to the cost breakdown. Buyers who arrive after a sellout cannot place an order. Their unmet demand accounts for RM620 in lost margin. The remaining RM20.25 is RM5.25 in holding cost and RM15 in restock fees.
+
 ## 7. Build plan
 
 Commit to Tier 2. Freeze scope at 12:30.

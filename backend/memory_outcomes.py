@@ -59,8 +59,9 @@ def seller_question_counts(reviews):
                                    for k in ("repeats", "later_opportunities")}}
 
 
-def matched_example(scenario_id, *, model=propose_review, model_name="offline fixture model"):
-    settings = SCENARIOS[scenario_id]
+def matched_example(scenario_id, *, settings=None, model=propose_review, model_name="offline fixture model"):
+    if settings is None:
+        settings = SCENARIOS[scenario_id]
     end = FIRST_DAY + timedelta(days=len(settings["one_unit_buyers"]) - 1)
     calendar = [FIRST_DAY + timedelta(days=i) for i in range(len(settings["one_unit_buyers"]))]
     rules = json.loads((ROOT / "scenarios/S1-clean-steady.json").read_text(), parse_float=Decimal)["marketplace"]

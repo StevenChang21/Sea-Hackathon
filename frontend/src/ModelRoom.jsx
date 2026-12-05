@@ -127,7 +127,7 @@ export default function ModelRoom({settings}) {
     active.current=null;
     setStatus('Stopped');
   }
-  return <main className="compare"><div className="page-title"><div><h1>Live comparison</h1><p>{seller.name} · {seller.place} · {seller.scenario}</p></div></div>
+  return <main className="compare"><div className="page-title"><div><h1>Model sandbox</h1><p>{seller.name} · {seller.place} · {seller.scenario}</p></div><a href="#/model">Recorded comparison</a></div>
     <section className="panel toolbar"><label>Seller<select value={shop} disabled={running} onChange={e=>setShop(+e.target.value)}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name} · {s.category}</option>)}</select></label>
       <label>Replay seed<select value={seed} disabled={running} onChange={e=>setSeed(+e.target.value)}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
       <div className="control"><span role="status">{modelDays===null?'Baseline preview':status+' · '+modelDays.length+' of '+baseline.length+' days'}</span>

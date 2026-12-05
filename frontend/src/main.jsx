@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import Stockroom from './Stockroom';
 import ModelRoom from './ModelRoom';
+import SupplierWeek from './SupplierWeek';
 import Merchant from './Merchant';
 import {readSettings} from './settings';
 import './style.css';
@@ -32,10 +33,11 @@ function App() {
   }, []);
   const [settings,setSettings] = useState(readSettings);
   const dashboard = route === '#/dashboard';
-  const model = route === '#/model';
+  const sandbox = route === '#/model/sandbox';
+  const model = route === '#/model' || sandbox;
   const report = reports.find(item => '#' + item.path === route);
   const ReportPage = report?.page;
-  const pageName = report?.label ?? (dashboard ? 'Management settings' : model ? 'Live comparison' : 'Inventory simulator');
+  const pageName = report?.label ?? (dashboard ? 'Management settings' : sandbox ? 'Model sandbox' : model ? 'Live comparison' : 'Inventory simulator');
   useEffect(() => { document.title = pageName + ' · StockerAI'; }, [pageName]);
   return <div className="workspace"><aside className="rail">
     <a className="brand" href="#/" aria-label="StockerAI home"><img src="./stockerai.svg" width="34" height="34" alt=""/><b>StockerAI</b></a>
@@ -45,6 +47,6 @@ function App() {
     </aside>
     {report ? <div className="reports"><nav className="report-links" aria-label="Evaluation reports">
       {reports.map(item=><a key={item.path} href={'#'+item.path} aria-current={item===report?'page':undefined}>{item.label}</a>)}
-    </nav><ReportPage/></div> : dashboard ? <Merchant settings={settings} onSave={setSettings}/> : model ? <ModelRoom settings={settings}/> : <Stockroom settings={settings}/>}</div>;
+    </nav><ReportPage/></div> : dashboard ? <Merchant settings={settings} onSave={setSettings}/> : sandbox ? <ModelRoom settings={settings}/> : model ? <SupplierWeek/> : <Stockroom settings={settings}/>}</div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);

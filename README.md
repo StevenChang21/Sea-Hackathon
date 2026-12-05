@@ -102,9 +102,11 @@ Open [the local frontend](http://127.0.0.1:5173). The simulator runs in the brow
 
 The health endpoint runs without credentials. For future OpenAI calls, set `OPENAI_API_KEY` in the backend process environment.
 
-Build the frontend with `npm --prefix frontend run build` for a FastAPI-backed deployment. For static hosting, use `npm --prefix frontend run build:static` with the backend dependencies installed. This exports the example evaluation responses alongside the app. In either build, Live comparison reads its decision endpoint from `frontend/public/model-config.json`.
+Build the frontend with `npm --prefix frontend run build` for a FastAPI-backed deployment. For static hosting, use `npm --prefix frontend run build:static` with the backend dependencies installed. This exports the example evaluation responses alongside the app.
 
-In Live comparison, use **Play replay** to review the cumulative cost curve and SKU decisions. The step selector advances one or seven trading days per tick. Speed changes playback time. The slider selects an individual day, and a configured model adds completed days to the same timeline.
+In **Live comparison**, choose **Play week** for the recorded supplier-cap story. Both panes pause on 3 December when Control asks the seller again and the Context arm uses its saved answer. Choose **Continue** to reach the weekly KPI scorecard. The [presenter script](docs/design-summary.md#live-comparison-judge-walkthrough) covers each stop.
+
+Open **Model sandbox** from the same page to compare the fixed reorder baseline with a model configured in `frontend/public/model-config.json`. Use **Play replay**, the step and speed selectors, or the day slider to inspect that comparison.
 
 ## Run a closing stock review
 
