@@ -3,7 +3,7 @@
 import gzip
 import json
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
@@ -133,6 +133,9 @@ def compare(suite: Suite):
     scenarios = []
     decisions = []
     for name, config in configs.items():
+        start = date.fromisoformat(config["horizon"]["start"])
+        end = date.fromisoformat(config["horizon"]["end"])
+        calendar = [start + timedelta(days=i) for i in range((end - start).days + 1)]
         seeds = []
         coverage = 0
         totals = dict.fromkeys(("control", "context", "oracle"), Decimal(0))
@@ -142,7 +145,7 @@ def compare(suite: Suite):
                 run = captures.get((name, seed, arm))
                 if not run:
                     arms[arm] = dict(arm=arm, status="Incomplete", total_cost=None,
-                                     missing_dates=[], issues=["Entire run missing"])
+                                     missing_dates=calendar, issues=["Entire run missing"])
                     continue
                 score = score_run(run)
                 del score["windows"]

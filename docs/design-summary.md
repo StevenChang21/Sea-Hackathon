@@ -152,7 +152,7 @@ Scenario files and context-assembly rules are **pre-registered**: committed befo
 
 For all five S3 seeds, the simulator schedules a decision for SKU C on 2 December 2026 for all four arms, regardless of listing stock. Each arm records its chosen order quantity, including zero. A missing decision at this trigger is an integration error.
 
-Open on the saved S3, seed 1 decision for SKU C on 2 December 2026, its last restock date for the assumed 12.12 campaign. Show the Control and Context order quantities side by side, including equal quantities, and any campaign Record cited by the Context arm. Judges can select any of the five seeds. The demo's Reset control restores this opening selection and its saved decisions and scores without starting a fresh Run.
+Open on the saved S3, seed 1 decision for SKU C on 2 December 2026. With the registered ten-day lead time, this is the last restock date for the assumed 12.12 campaign. The next-day demo opens on the same decision, with delivery on 3 December. Show the Control and Context order quantities side by side, including equal quantities, and any campaign Record cited by the Context arm. Judges can select any of the five seeds. The demo's Reset control restores this opening selection and its saved decisions and scores without starting a fresh Run.
 
 For Test 4, save the ID and exact version of each Record supplied to the agent at each decision. Also save which of those versions the agent explicitly cited. The replay shows these as “Available to the agent” and “Cited for this decision.” Resolve both lists against the saved versions, including when a later decision supersedes a Record. An empty citation list stays empty.
 
