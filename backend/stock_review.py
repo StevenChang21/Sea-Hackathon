@@ -9,11 +9,12 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+from backend.ordinary_demand import demand_records_from_review, ordinary_demand_inputs
 from backend.review_model import (REVIEW_PROMPT, ReviewModel, disclosed_minimum, propose_review,
                                   validated_moq_record)
 from backend.review_records import RecordStore, scoped_id
 
-from estimator import SalesDay, estimate
+from estimator import DemandEstimate
 from policy import Decision, StockState, apply_supplier_minimum, decide
 
 
@@ -50,6 +51,8 @@ class ClosingReview:
     cited_records: tuple[str, ...] = ()
     records_written: tuple[dict, ...] = ()
     discarded_proposals: tuple[str, ...] = ()
+    demand_estimate: DemandEstimate | None = None
+    demand_evidence: tuple[dict, ...] = ()
 
 
 class StockReviewSimulator:
@@ -93,7 +96,6 @@ class StockReviewSimulator:
         closing_stock = opening_stock - sold
         holding_cost = closing_stock * self.holding_cost_per_unit_day
         available = not paused and closing_stock > 0
-        observation = SalesDay(self.day, sold, available_all_day=available)
         stock = StockState(closing_stock, listing_paused=paused,
                            stock_cancellation=stock_cancellation,
                            sellable_stock_confirmed=delivered > 0 and not stock_cancellation)
@@ -102,21 +104,16 @@ class StockReviewSimulator:
         visible = {"id": f"{prefix}/sales", "run_id": self.run_id, "sku": self.sku, "day": day,
                    "opening_stock": opening_stock, "delivered_units": delivered, "units_sold": sold,
                    "closing_stock": closing_stock, "listing_paused": paused,
+                   "demand_type": "exact" if available else "lower_bound" if sold else "unknown",
                    "stock_cancellation": stock_cancellation, "available_all_day": available}
         recent = self._episodes[-self.history_days:] if self.history_days else []
-        history = []
-        for episode in recent:
-            previous = episode["observation"]
-            history.append(SalesDay(date.fromisoformat(previous["day"]), previous["units_sold"],
-                                    previous["available_all_day"]))
-        history.append(observation)
-        demand_estimate = estimate(history, self.day + timedelta(days=1), ())
+        records = self.store.applicable(self.run_id, self.supplier_id, self.sku, self.day) if self.store else []
+        evidence, history, demand_estimate = ordinary_demand_inputs(self.day, visible, recent, records)
         decision = decide(self.day, history, (), stock, {"lead_time": 1, "supplier_cap": None},
                           at_close=True, demand_estimate=demand_estimate)
         economics = dict(expected_demand=demand_estimate.daily_mean, closing_stock=closing_stock,
                          unit_margin=self.unit_margin, holding_cost=self.holding_cost_per_unit_day,
                          order_fee=self.order_fixed_cost)
-        records = self.store.applicable(self.run_id, self.supplier_id, self.sku, self.day) if self.store else []
         context = {"phase": "review", "run_id": self.run_id, "supplier_id": self.supplier_id,
                    "sku": self.sku, "day": day, "observation": visible, "episodes": recent,
                    "records": records, "policy_proposal": asdict(decision),
@@ -138,7 +135,8 @@ class StockReviewSimulator:
             _, minimum = max(reversed(minima), key=lambda item: item[0])
             decision = apply_supplier_minimum(decision, minimum, **economics)
 
-        attempts, responses, pending = [], [], []
+        pending = demand_records_from_review(output, context, discarded) if self.store else []
+        attempts, responses = [], []
         for attempt_index in range(2):
             quantity = decision.orderQty
             if not 0 < quantity <= self.authorized_units:
@@ -175,14 +173,15 @@ class StockReviewSimulator:
                                    day=self.day, record=r) for r in pending]
         review = ClosingReview(self.day, self.sku, delivered, sold, closing_stock, holding_cost,
                                decision, submitted, accepted, fee, tuple(attempts), visible,
-                               tuple(records), tuple(cited), tuple(written), tuple(discarded))
+                               tuple(records), tuple(cited), tuple(written), tuple(discarded),
+                               demand_estimate, tuple(evidence))
         self._episodes = [*recent, {"observation": visible, "decision": asdict(decision),
                                     "supplier_responses": responses, "restock_fee": str(fee)}]
         self._paused = decision.pauseListing
         self.stock = closing_stock
         self._incoming = accepted or 0
         self.day += timedelta(days=1)
-        return review
+        return deepcopy(review)
 
     def _model_output(self, context: dict, discarded: list[str]) -> dict:
         try:

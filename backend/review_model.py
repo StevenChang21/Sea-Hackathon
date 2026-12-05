@@ -2,6 +2,8 @@
 
 from collections.abc import Callable
 
+from backend.ordinary_demand import DEMAND_PROMPT, propose_demand
+
 
 ReviewModel = Callable[[str, dict], dict]
 
@@ -13,14 +15,18 @@ explicitly rejects this SKU for reason below_moq and gives a minimum above the s
 Use {"kind":"supplier_moq","claim":{"minimum":12},"evidence":["<current response id>"],
 "confidence":"high","decision_impact":"<effect on future restocks>","falsifier":"<contrary evidence>"}.
 Use the actual disclosed minimum. Acceptance or a bare rejection cannot establish an MOQ.
-There is no seller question for the MOQ scenario. Python applies the stock policy and checks permission."""
+There is no seller question for the MOQ scenario. Python applies the stock policy and checks permission.""" + DEMAND_PROMPT
 
 
 def propose_review(prompt: str, context: dict) -> dict:
     """Offline reference model for reproducible reviews; accepts the same visible input as an AI."""
     output = {"records": [], "cited_records": [], "question": None}
     if context["phase"] == "review":
-        output["cited_records"] = [r["ref"] for r in context["records"] if r["kind"] == "supplier_moq"]
+        output["cited_records"] = [r["ref"] for r in context["records"]
+                                   if r["kind"] in ("supplier_moq", "ordinary_demand")]
+        demand = propose_demand(context)
+        if demand:
+            output["records"].append(demand)
     else:
         response = context["supplier_response"]
         if disclosed_minimum(response) is not None:

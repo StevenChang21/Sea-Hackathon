@@ -27,12 +27,13 @@ class DemandEstimate:
         return self.daily_mean * lift
 
 
-def estimate(history: Sequence[SalesDay], day: date, campaigns: Collection[date]) -> DemandEstimate:
-    """Use the 14 completed calendar days before the decision. Omit missing dates."""
+def estimate(history: Sequence[SalesDay], day: date, campaigns: Collection[date], *,
+             retained_dates: Collection[date] = ()) -> DemandEstimate:
+    """Use completed days in the 14-day window or explicitly retained as applicable."""
     start = day - timedelta(days=14)
     sales = [
         obs.units_sold for obs in history
-        if start <= obs.day < day and obs.day not in campaigns
+        if obs.day < day and (obs.day >= start or obs.day in retained_dates) and obs.day not in campaigns
         and obs.available_all_day and obs.reliable
     ]
     if not sales:
