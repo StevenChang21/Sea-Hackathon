@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import Stockroom from './Stockroom';
 import ModelRoom from './ModelRoom';
+import SupplierWeek from './SupplierWeek';
 import Merchant from './Merchant';
 import {readSettings} from './settings';
 import {sellers} from './sellers';
@@ -45,10 +46,11 @@ function App() {
   const home = !page || page === '/';
   const catalog = page === '/search';
   const dashboard = page === '/dashboard';
+  const sandbox = page === '/model/sandbox';
   const model = page === '/model';
   const report = reports.find(item => item.path === page);
   const ReportPage = report?.page;
-  const pageName = report?.label ?? (home ? 'Stock overview' : catalog ? 'Shop directory' : dashboard ? 'Shop settings' : model ? 'Live comparison' : 'Inventory');
+  const pageName = report?.label ?? (home ? 'Stock overview' : catalog ? 'Shop directory' : dashboard ? 'Shop settings' : sandbox ? 'Model sandbox' : model ? 'Live comparison' : 'Inventory');
   useEffect(() => { document.title = pageName + ' · Reorder Lah'; }, [pageName]);
   const shop = sellersIndex(params.get('shop'),settings.seller);
   const initialPolicy = params.get('policy')==='fixed' ? 'fixed' : 'jordan';
@@ -56,7 +58,7 @@ function App() {
     <SellerHeader page={page} shop={shop} overviewDate={params.get('date') || sellers[shop].fixture.horizon.end}/>
     {home ? <SellerHome key={shop} shop={shop} settings={settings} params={params}/> : catalog ? <Catalog query={params.get('q') || ''}/> : report ? <ReportPage><nav className="report-links" aria-label="Evaluation reports">
       {reports.map(item=><a key={item.path} href={sellerLink(item.path,shop)} aria-current={item===report?'page':undefined}>{item.label}</a>)}
-    </nav></ReportPage> : dashboard ? <Merchant shop={shop} settings={settings} draft={settingsDraft} setDraft={setSettingsDraft} onSave={setSettings}/> : model ? <ModelRoom settings={settings} shop={shop}/> :
+    </nav></ReportPage> : dashboard ? <Merchant shop={shop} settings={settings} draft={settingsDraft} setDraft={setSettingsDraft} onSave={setSettings}/> : sandbox ? <ModelRoom settings={settings} shop={shop}/> : model ? <SupplierWeek shop={shop}/> :
       <Stockroom key={initialPolicy} initialPolicy={initialPolicy} settings={settings} shop={shop} initialDate={params.get('detailDate') || params.get('date')} selectedSku={params.get('sku')}/>}</div>;
 }
 function sellersIndex(value, fallback) {

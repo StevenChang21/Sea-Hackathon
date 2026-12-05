@@ -1,0 +1,73 @@
+.supplier-week .page-title a { color: #30399a; font-size: .9rem; }
+.week-clock, .week-pane, .week-score {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: clamp(16px, 2vw, 26px);
+}
+.week-clock-head, .week-score-heading, .week-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 15px;
+}
+.week-clock-head span, .week-score-heading span, .week-identity span, .week-stock dt, .week-status {
+  font-size: .85rem;
+  color: #536477;
+}
+.week-clock-head h2 { margin-top: 4px; font-size: clamp(1.4rem, 2.3vw, 2rem); }
+.week-clock-head button { min-width: 100px; padding: 9px 18px; border-radius: 6px; }
+.week-clock > p { margin: 8px 0 16px; }
+.week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.week-days button { display: grid; gap: 2px; padding: 7px 2px; color: #394a61; border-color: var(--line); }
+.week-days b, .week-days small { font-size: .85rem; }
+.week-days button[aria-current] { background: #30399a; border-color: #30399a; color: white; }
+.week-clock .week-status { margin: 8px 0 0; }
+.week-panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 14px 0; }
+.week-pane { display: flex; flex-direction: column; border-top: 3px solid #738096; }
+.week-pane.context-pane { border-top-color: #407562; }
+.week-identity { justify-content: flex-start; gap: 7px; }
+.week-identity h3 { margin: 0; font-size: 1.05rem; }
+.week-pane h4 { font-size: clamp(1.18rem, 2vw, 1.65rem); line-height: 1.2; letter-spacing: -.035em; margin: 20px 0 6px; }
+.week-evidence { margin: 0 0 20px; color: #445468; }
+.week-stock { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: auto 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.week-stock dd { font-size: 1.35rem; font-weight: 650; margin: 0; }
+.week-score table { table-layout: fixed; margin: 0; font-size: .94rem; }
+.week-clock + .week-score { margin-top: 14px; }
+.week-score th:first-child { width: 36%; }
+.week-score tbody th { font-weight: 500; }
+.week-score :is(td,th) { padding: 9px 5px; overflow-wrap: anywhere; }
+.week-delta { margin: 8px 0 14px; color: #43546b; }
+.week-delta strong { color: #23634b; }
+.week-score details { padding: 12px 0 0; font-size: .89rem; }
+.week-score details p { color: #536477; margin-bottom: 0; }
+.week-graph { margin: 18px 0; padding: 16px 0; border-block: 1px solid var(--line); }
+.week-graph figcaption, .week-graph h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 1.1rem; font-weight: 650; }
+.week-graph h3 { margin: 15px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.week-plot { margin-top: 10px; }
+.week-plot-head { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
+.week-plot h4 { margin: 0; font-size: .92rem; }
+.week-plot-head small { color: #536477; font-size: .76rem; font-weight: 400; }
+.week-plot-head h4 small { margin-left: 3px; }
+.week-reveal { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; font-size: .78rem; cursor: pointer; }
+.week-reveal input { accent-color: #30399a; }
+.week-series { display: flex; flex-wrap: wrap; gap: 2px 14px; list-style: none; margin: 3px 0 0; padding: 0; }
+.week-series li { display: inline-flex; align-items: center; gap: 4px; color: #37485b; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.week-series i { width: 14px; border-top-width: 3px; }
+.week-plot-body { display: grid; grid-template-columns: 30px minmax(0,1fr); }
+.week-scale { display: flex; flex-direction: column; justify-content: space-between; padding: 1px 0; text-align: right; font-size: .7rem; color: #536477; }
+.week-plot svg { display: block; width: 100%; height: 54px; }
+.week-chart-dates { display: flex; justify-content: space-between; margin-left: 30px; font-size: .7rem; color: #536477; }
+.week-hint { display: inline-flex; vertical-align: middle; }
+.week-hint button { display: grid; place-content: center; width: 25px; height: 25px; padding: 0; border: 0; background: transparent; color: #4a5871; font: 600 16px/1 sans-serif; }
+.week-hint .week-hint-text { position: fixed; z-index: 20; border-radius: 7px; padding: 10px 13px; background: #213247; color: white; box-shadow: 0 4px 15px #14243730; font: 400 .84rem/1.45 system-ui,sans-serif; }
+@media (max-width: 530px) {
+  .week-panes { gap: 6px; }
+  .week-pane { padding: 12px 9px; }
+  .week-identity { align-content: start; }
+  .week-identity span, .week-evidence { font-size: .82rem; }
+  .week-stock dt, .week-days b, .week-days small { font-size: .72rem; }
+  .week-days { gap: 3px; }
+  .week-score table { font-size: .82rem; }
+}

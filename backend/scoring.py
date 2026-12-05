@@ -71,10 +71,16 @@ def score_run(run: SavedRun) -> dict:
     rules = config["marketplace"]
     rates = config["cost_model"]
     margins = {sku["id"]: sku["margin_per_unit"] for sku in config["skus"]}
+    totals = score_outcomes(run.days, start=start, end=end, rules=rules, rates=rates, margins=margins)
+    return dict(scenario_id=run.scenario_id, arm=run.arm, seed=run.seed, **totals)
+
+
+def score_outcomes(outcomes, *, start, end, rules, rates, margins):
+    """Score daily shop-wide evidence against its actual horizon and scenario economics."""
     days = {}
     order_cost = holding_cost = lost_margin = Decimal(0)
     downtime = 0
-    for day in run.days:
+    for day in outcomes:
         if day.date in days or not start <= day.date <= end:
             raise ValueError(f"Duplicate or out-of-horizon date: {day.date}")
         if day.lost_units_by_sku.keys() - margins.keys():
@@ -106,7 +112,7 @@ def score_run(run: SavedRun) -> dict:
     status = "Breach" if known_breach else "Eligible"
 
     return dict(
-        scenario_id=run.scenario_id, arm=run.arm, seed=run.seed, start=start, end=end,
+        start=start, end=end,
         status="Incomplete" if missing else status, known_breach=known_breach,
         missing_dates=sorted(missing), partial_costs=not all_days_recorded,
         daily_orders={

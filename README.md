@@ -102,9 +102,64 @@ Open [the local frontend](http://127.0.0.1:5173). The simulator runs in the brow
 
 The health endpoint runs without credentials. For future OpenAI calls, set `OPENAI_API_KEY` in the backend process environment.
 
-Build the frontend with `npm --prefix frontend run build` for a FastAPI-backed deployment. For static hosting, use `npm --prefix frontend run build:static` with the backend dependencies installed. This exports the example evaluation responses alongside the app. In either build, Live comparison reads its decision endpoint from `frontend/public/model-config.json`.
+Build the frontend with `npm --prefix frontend run build` for a FastAPI-backed deployment. For static hosting, use `npm --prefix frontend run build:static` with the backend dependencies installed. This exports the example evaluation responses alongside the app.
 
-In Live comparison, use **Play replay** to review the cumulative cost curve and SKU decisions. The step selector advances one or seven trading days per tick. Speed changes playback time. The slider selects an individual day, and a configured model adds completed days to the same timeline.
+In **Live comparison**, choose **Play week** for the recorded supplier-cap story. Both panes pause on 3 December when Control asks the seller again and the Context arm uses its saved answer. Choose **Continue** to reach the weekly KPI scorecard. The [presenter script](docs/design-summary.md#live-comparison-judge-walkthrough) covers each stop.
+
+Open **Model sandbox** from the same page to compare the fixed reorder baseline with a model configured in `frontend/public/model-config.json`. Use **Play replay**, the step and speed selectors, or the day slider to inspect that comparison.
+
+## Run a closing stock review
+
+From the repository root, run `python -m backend.stock_review` for a two-day,
+one-SKU fixture. Each line shows the morning receipt, sales, closing stock,
+holding cost in RM, policy decision, supplier outcome and fee in RM.
+
+On 2 December, buyers purchase 6 units, leaving 4 units that cost RM0.20 to hold.
+The listing stays open and the supplier accepts the authorized 2-unit order for
+a fixed RM3 fee. Those 2 units arrive before buyers purchase 6 units the next day.
+At that close, the proposed 6-unit order exceeds the seller's 2-unit permission.
+Its submission and acceptance fields are null, and the fee is zero.
+
+### Check a live OpenAI stock review
+
+Use the Terminal where you exported the server-side `OPENAI_API_KEY` for the API project holding the promotion. From the integration checkout with the backend environment active, run the following command if the project has access to `gpt-5-mini`. Otherwise substitute a Responses model ID available to that project. [OpenAI API key setup](https://developers.openai.com/api/docs/quickstart)
+
+```sh
+python -m backend.live_stock_review --model gpt-5-mini > live-stock-review.json
+```
+
+The command makes one generation per arm with the same model, prompt and visible-input format. An offline setup review gives both arms a seller's dated minimum order quantity. The context arm retains the Record for the live review. Each request allows up to 1,024 output tokens and disables automatic retries. With `gpt-5-mini`, both arms use minimal reasoning effort.
+
+The report has `status: "completed"` when both proposals pass validation. Each arm reports the API's `response_status`, response ID, actual model, proposal and API-reported input, output and total tokens. The simulator marks each reviewed proposal's `proposal_status` as `accepted` or `rejected`. In either case, `simulated_seller_profit_rm` covers the review day and equals units sold × unit margin less holding cost and restock fees.
+
+If the simulator rejects the control proposal, the command records the reason, runs the context review and exits nonzero. A transport, authentication or quota error stops further requests. The JSON includes diagnostics and any reported usage, and stderr provides operator guidance. Running the command again can incur additional API usage. Offline replay and ordinary tests run without an API key.
+
+## Replay one demand Record and compare full closing-review Runs
+
+Run the following commands from the repository root with the backend dependencies installed.
+
+```sh
+python -m backend.memory_outcomes replay --output /tmp/frozen-close.json
+python -m backend.memory_outcomes compare --scenario all --output /tmp/simple-memory-runs.json.gz
+cmp /tmp/simple-memory-runs.json.gz runs/simple-memory-runs.json.gz
+```
+
+The frozen 3 December review sells 6 and has one unit left. A fixture author supplied a validated demand Record for earlier exact sales of 4 and 5. The replay runs the same close twice from isolated SQLite snapshots with the current observation and an empty recent Episode log. Removing only that Record raises the estimate from 5 to 6. Orders change from 4 to 5 with no minimum. With a separately disclosed MOQ of 12, both orders are 12. The optional JSON includes policy proposals, dated observations, full Record versions, explicitly cited IDs and versions, submissions and simulated supplier replies. The replay uses a deterministic offline model and local supplier responses.
+
+The [saved full-Run evidence](runs/simple-memory-runs.json.gz) contains four separately matched pairs executed with the offline fixture model. Each arm starts with empty learned Records and the same stock, permission, prompt, policy, recent-log allowance and buyer schedule. The export records the shared World, its hash, the RM rates, each model call and one completed review per scheduled date. Each `days` entry follows the daily scoring contract. Full-run profit uses fulfilled unit margin less closing holding costs and accepted-restock fees. Stock decision cost includes holding costs, accepted-order fees and lost margin. Daily resolution leaves downtime minutes unknown.
+
+| Simple Scenario | Control profit (RM) | Context profit (RM) | Context minus control (RM) | Observable outcome |
+| --- | ---: | ---: | ---: | --- |
+| Ordinary demand | 163.80 | 158.85 | −4.95 | Context fulfilled one fewer unit |
+| Supplier cap | 539.10 | 539.10 | 0.00 | At the one relevant later review, control repeated the question and context used the cap |
+| Guardrail | 44.60 | 44.60 | 0.00 | Both breached at 1/10 on day seven. The day-eight window had no orders |
+| MOQ | 69.15 | 69.15 | 0.00 | Control submitted 1 then 12 on day two. Context submitted 12 first |
+
+Ordinary buyers place one-unit orders while the listing is available. In the guardrail fixture a stale listing also accepts an 11-unit opening order when only 10 units are sellable. The seller cancels that whole order. It contributes one failed order and 11 lost units. Nine distinct one-unit orders are fulfilled on that date. The cancellation makes those sales a lower bound on demand. Without an exact demand observation, both arms pause with one unit left and order zero. The listing stays paused for the rest of the Run.
+
+The seller requests a cap check in both the ordinary-demand and supplier-cap fixtures. The seller answers “unknown” in the former and discloses 15 units in the latter. The three-day cap fixture has no complete seven-day window. Question counts pair repeats with later reviews where the same fact was relevant and a dated earlier answer still applied. The export retains original questions, replies, relevance reasons and zero counts.
+
+To run one pair, pass `--scenario simple-ordinary`, `simple-cap`, `simple-guardrail` or `simple-moq`. Adding `--model MODEL_ID` to `compare` makes fresh OpenAI Responses calls for both arms using `OPENAI_API_KEY`. These are one-day-lead-time simulations. The registered campaign comparison and its replay are documented separately below.
 
 ## Score a single saved run
 
