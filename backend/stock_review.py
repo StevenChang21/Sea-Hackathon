@@ -24,7 +24,7 @@ class ClosingReview:
     restock_fee: Decimal
 
 
-class StockReviewRun:
+class StockReviewSimulator:
     """Review one SKU with a one-day lead time. Authorization is a per-order unit limit.
 
     The supplier returns the whole units accepted from a submission, or zero for
@@ -49,12 +49,13 @@ class StockReviewRun:
         """Post yesterday's receipt before selling, then review today's closing stock."""
         delivered = self._incoming
         opening_stock = self.stock + delivered
-        sold = 0 if self._paused else min(opening_stock, demand)
+        paused = self._paused and delivered == 0
+        sold = 0 if paused else min(opening_stock, demand)
         closing_stock = opening_stock - sold
         holding_cost = closing_stock * self.holding_cost_per_unit_day
-        available = not self._paused and closing_stock > 0
+        available = not paused and closing_stock > 0
         observation = SalesDay(self.day, sold, available_all_day=available)
-        stock = StockState(closing_stock, listing_paused=self._paused,
+        stock = StockState(closing_stock, listing_paused=paused,
                            stock_cancellation=stock_cancellation,
                            sellable_stock_confirmed=delivered > 0 and not stock_cancellation)
         decision = decide(self.day, [*self._history, observation], (), stock,
@@ -78,8 +79,9 @@ class StockReviewRun:
 
 
 if __name__ == "__main__":
-    run = StockReviewRun(sku="A", first_day=date(2026, 12, 2), initial_stock=10,
-                         authorized_units=2, supplier=lambda day, sku, units: units,
-                         holding_cost_per_unit_day=Decimal("0.05"), order_fixed_cost=Decimal("3.00"))
+    simulator = StockReviewSimulator(
+        sku="A", first_day=date(2026, 12, 2), initial_stock=10, authorized_units=2,
+        supplier=lambda day, sku, units: units, holding_cost_per_unit_day=Decimal("0.05"),
+        order_fixed_cost=Decimal("3.00"))
     for demand in (6, 6):
-        print(json.dumps(asdict(run.run_day(demand=demand)), default=str))
+        print(json.dumps(asdict(simulator.run_day(demand=demand)), default=str))

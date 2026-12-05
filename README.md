@@ -62,11 +62,11 @@ From the repository root, run `python -m backend.stock_review` for a two-day,
 one-SKU fixture. Each line shows the morning receipt, sales, closing stock,
 holding cost in RM, policy decision, supplier outcome and fee in RM.
 
-On 2 December, 6 sales leave 4 units and cost RM0.20 to hold. The listing stays
-open and the supplier accepts the authorized 2-unit order for a fixed RM3 fee.
-Those 2 units arrive before the next day's 6 sales. At that close, the proposed
-6-unit order exceeds the seller's 2-unit permission. Its submission and
-acceptance fields are null, and the fee is zero.
+On 2 December, buyers purchase 6 units, leaving 4 units that cost RM0.20 to hold.
+The listing stays open and the supplier accepts the authorized 2-unit order for
+a fixed RM3 fee. Those 2 units arrive before buyers purchase 6 units the next day.
+At that close, the proposed 6-unit order exceeds the seller's 2-unit permission.
+Its submission and acceptance fields are null, and the fee is zero.
 
 ## Score a single saved run
 
