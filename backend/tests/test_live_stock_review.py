@@ -15,7 +15,7 @@ PROPOSAL = {"records": [], "cited_records": [], "question": None}
 
 
 def response(arm, body):
-    context = json.loads(body["input"])
+    context = json.loads(body["input"][1]["content"])
     proposal = {**PROPOSAL, "cited_records": [r["ref"] for r in context["records"]]}
     message = {"id": "msg_1", "type": "message", "role": "assistant", "status": "completed",
                "content": [{"type": "output_text", "annotations": [], "text": json.dumps(proposal)}]}
@@ -50,9 +50,9 @@ class LiveStockReviewTests(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(len(requests), 2)
         self.assertEqual([r["model"] for r in requests], ["selected-model"] * 2)
-        self.assertEqual(requests[0]["instructions"], requests[1]["instructions"])
+        self.assertEqual(requests[0]["input"][0], requests[1]["input"][0])
         self.assertTrue(all(0 < r["max_output_tokens"] <= 1024 and not r["store"] for r in requests))
-        control, context = [json.loads(r["input"]) for r in requests]
+        control, context = [json.loads(r["input"][1]["content"]) for r in requests]
         self.assertEqual(control.pop("records"), [])
         self.assertEqual([r["kind"] for r in context.pop("records")], ["supplier_moq"])
         self.assertNotEqual(control["run_id"], context["run_id"])

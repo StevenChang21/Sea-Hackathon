@@ -19,6 +19,10 @@ class ModelBackedStockReviewTests(unittest.TestCase):
         def respond(request):
             body = json.loads(request.content)
             requests.append(body)
+            if "json" not in json.dumps(body["input"]).lower():
+                return httpx.Response(400, json={"error": {
+                    "message": "Input messages must mention JSON for json_object mode.",
+                    "type": "invalid_request_error", "param": "input"}})
             message = {"id": "msg_1", "type": "message", "role": "assistant",
                        "status": "completed", "content": [{"type": "output_text", "annotations": [],
                        "text": json.dumps({"records": [], "cited_records": [], "question": None})}]}
@@ -40,8 +44,9 @@ class ModelBackedStockReviewTests(unittest.TestCase):
 
         self.assertGreaterEqual(len(requests), 2)
         self.assertEqual({r["model"] for r in requests}, {"fixture-model"})
-        self.assertEqual(len({r["instructions"] for r in requests}), 1)
+        self.assertEqual(len({r["input"][0]["content"] for r in requests}), 1)
         for request in requests:
             self.assertFalse(request["store"])
-            self.assertNotIn("703", request["input"])
+            self.assertEqual([m["role"] for m in request["input"]], ["developer", "user"])
+            self.assertNotIn("703", request["input"][1]["content"])
             self.assertNotIn("previous_response_id", request)

@@ -17,8 +17,10 @@ class OpenAIReviewModel:
         options = {} if max_output_tokens is None else {"max_output_tokens": max_output_tokens}
         return self.client.responses.create(
             model=self.model,
-            instructions=prompt,
-            input=json.dumps(context, allow_nan=False),
+            input=[
+                {"role": "developer", "content": prompt},
+                {"role": "user", "content": json.dumps(context, allow_nan=False)},
+            ],
             text={"format": {"type": "json_object"}},
             store=False,
             **options,
