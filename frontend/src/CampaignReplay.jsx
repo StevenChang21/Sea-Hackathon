@@ -37,7 +37,7 @@ export function ReplayDecisions({ group }) {
   </>;
 }
 
-export default function CampaignReplay() {
+export default function CampaignReplay({children}) {
   const [bundle, setBundle] = useState(null);
   const [error, setError] = useState("");
   const [seed, setSeed] = useState(1);
@@ -72,6 +72,7 @@ export default function CampaignReplay() {
       </select></label>
       <button type="button" onClick={() => setSeed(1)}>Reset</button>
     </div>}</header>
+    {children}
     {error && <p role="alert">{error}</p>}
     {!error && !bundle && <p role="status">Loading saved decisions…</p>}
     {bundle && <>
