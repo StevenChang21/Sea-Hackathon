@@ -77,3 +77,16 @@ registerPolicy('learning-model', {
 ```
 
 Use a server-side adapter for credentialed inference. Keep credentials out of the frontend. Keep the private demand generator, seed and scoring data outside the model request. Start each comparison from clean memory and compare policies under the same seed. A learned model needs its own evaluation across held-out runs before claiming improvement through experience.
+
+### Hosted model page
+
+[Open the model simulator](https://kedai-stockroom-sea-lab.lovableopossum5.chatgpt.site/#/model). This URL works before and after connection. To enable it, edit `frontend/public/model-config.json` and publish the updated frontend. The browser loads the file at runtime. Set either or both fields.
+
+| Field | Value |
+|---|---|
+| `decisionEndpoint` | HTTPS POST endpoint for one SKU decision. A same-origin relative path also works when your host routes it to the backend. |
+| `modelAppUrl` | HTTPS link to a separately hosted model UI. Opens from the model page. |
+
+The decision endpoint receives JSON with `runId` and `observation` and returns JSON such as `{"orderQty":12}`. Each new run has its own ID. The observation contains date, SKU, visible stock, lead time, incoming units, per-SKU observed history and campaign dates. Each scenario makes three sequential requests per trading day, up to 561 calls for the full horizon. The engine applies supplier caps and computes scores locally. Model and fixed-policy scores are displayed through the same completed day. Stop interrupts the current request; Run model starts a fresh session.
+
+For an external endpoint, allow the published site origin in CORS, including POST and the Content-Type header. Keep inference credentials on the server. Visitors can initiate runs from this public page, so configure the model service's usage limits before enabling it.

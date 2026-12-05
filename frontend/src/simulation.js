@@ -60,7 +60,7 @@ export function makeWorld(fixture, seed = 1) {
   return days;
 }
 
-export async function simulate(fixture, world, policy) {
+export async function simulate(fixture, world, policy, onDay) {
   const agent = policy.create();
   const states = fixture.skus.map(s => ({ stock: s.initial_stock, pending: [], history: [] }));
   const days = [];
@@ -92,6 +92,7 @@ export async function simulate(fixture, world, policy) {
       rows.push({id:sku.id, arrived, available, sold, remaining:observation.stock, requested, order, paused});
     }
     days.push({date, rows, ...totals});
+    onDay?.(days.at(-1), day);
   }
   return days;
 }

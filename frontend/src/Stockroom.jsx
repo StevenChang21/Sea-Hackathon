@@ -1,17 +1,14 @@
 import React, {useEffect, useState} from 'react';
-import steady from '../../scenarios/S1-clean-steady.json';
-import campaign from '../../scenarios/S3-campaign-transfer.json';
-import shift from '../../scenarios/S5-regime-break.json';
+import {sellers} from './sellers';
 import {makeWorld, policies, simulate} from './simulation';
-
-const sellers = [
-  {name:'Rumah Rapi', category:'Household essentials', place:'Petaling Jaya', scenario:'Steady demand', fixture:steady, items:['Dish soap','Laundry mesh bag','Floor cleaner']},
-  {name:'Seri Studio', category:'Beauty', place:'Kuala Lumpur', scenario:'Campaign transfer', fixture:campaign, items:['Face cleanser','Lip tint','Sunscreen']},
-  {name:'Kabel Kita', category:'Phone accessories', place:'Johor Bahru', scenario:'Demand shift', fixture:shift, items:['USB-C cable','Phone stand','Power bank']}
-];
 const cash = n => 'RM ' + Math.round(n).toLocaleString('en-MY');
 const dateLabel = date => new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
-const colors = ['#126548','#ce621f','#5066ad','#913b69'];
+const colors = ['#cc471e','#356ab4','#346957','#913b69'];
+const explanations = {
+  fixed: 'Add remaining listing stock to units already on order. At 10 units or fewer, request 25. Above 10, order zero. For example, 4 remaining + 6 incoming triggers an order; 4 + 7 does not.',
+  average: 'Average up to seven days of observed sales, including zero-sales days. Target enough units for the delivery lead time plus three days, then order the gap after counting remaining and incoming units.',
+  smooth: 'Weight the latest observed sales at 30% and the previous estimate at 70%, starting at three units per day. Order enough to cover the lead time plus three days and a safety buffer, after counting remaining and incoming units.'
+};
 const policyEntries = Object.entries(policies);
 
 export default function Stockroom() {
@@ -30,14 +27,15 @@ export default function Stockroom() {
   },[seller,seed]);
   const series = runs?.[key], day = series?.[step], end = series ? series.length-1 : 0;
   const max = runs ? Math.max(1,...Object.values(runs).map(s => s[end].cost)) : 1;
-  return <><header><b>▦ &nbsp; Kedai Stockroom</b><span>SEA Hackathon · Malaysia</span></header>
-    <main><div className="intro"><p className="eyebrow">MERCHANT SIMULATOR</p><h1>Inventory lab</h1>
+  return <>
+    <main><div className="intro"><p className="eyebrow">BASELINE SIMULATOR</p><h1>Inventory simulator</h1>
     <p>Replay a seller’s trading day and compare replenishment decisions on identical demand.</p></div>
     <div className="shops">{sellers.map((s,i)=><button className={i===shop?'shop active':'shop'} aria-pressed={i===shop} onClick={()=>setShop(i)} key={s.name}>
       <small>{s.category}</small><strong>{s.name}</strong><span>{s.place} · {s.scenario}</span></button>)}</div>
     <section className="toolbar"><label>Decision policy<select value={key} onChange={e=>setKey(e.target.value)}>{policyEntries.map(([k,p])=><option value={k} key={k}>{p.label}</option>)}</select></label>
     <label>Replay seed<select value={seed} onChange={e=>setSeed(Number(e.target.value))}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
     <div className="control"><button onClick={()=>setStep(0)}>Reset</button><button disabled={!day || step===end} onClick={()=>setStep(step+1)}>Next day</button><button className="primary" disabled={!day || step===end} onClick={()=>setStep(end)}>Finish run</button></div></section>
+    <aside className="rule"><strong>{policies[key].label}</strong><p>{explanations[key]}</p></aside>
     {error && <p role="alert">{error}</p>}{!day && !error && <p role="status">Preparing replay…</p>}
     {day && <><div className="metrics">{[['Cumulative cost',cash(day.cost)],['Stockout SKU-days',day.downtime],['Units ordered',day.ordered]].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
     <section className="panel"><div className="heading"><div><p className="eyebrow">POLICY COMPARISON</p><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
