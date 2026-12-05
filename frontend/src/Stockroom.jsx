@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {sellers} from './sellers';
 import {makeWorld, policies, simulate} from './simulation';
 const cash = n => 'RM ' + Math.round(n).toLocaleString('en-MY');
@@ -54,8 +54,9 @@ function TradingActivity({series,step,seller}) {
     </section></div>;
 }
 
-export default function Stockroom({settings}) {
-  const [shop, setShop] = useState(settings.seller), [key,setKey] = useState('fixed');
+export default function Stockroom({settings, initialShop=settings.seller, initialDate, selectedSku}) {
+  const [shop, setShop] = useState(initialShop), [key,setKey] = useState('fixed');
+  const selectedRow = useRef(null);
   const [seed,setSeed] = useState(1), [step,setStep] = useState(0);
   const [runs,setRuns] = useState(null), [error,setError] = useState('');
   const [playing,setPlaying] = useState(false);
@@ -70,10 +71,19 @@ export default function Stockroom({settings}) {
     setPlaying(false); setRuns(null); setError(''); setStep(0);
     const world = makeWorld(seller.fixture,seed);
     Promise.all(policyEntries.map(async ([id,policy]) => [id, await simulate(seller.fixture,world,policy,undefined,settings)]))
-      .then(pairs => { if(current) setRuns(Object.fromEntries(pairs)); })
+      .then(pairs => {
+        if (!current) return;
+        setRuns(Object.fromEntries(pairs));
+        if (shop === initialShop && initialDate) {
+          setStep(Math.max(0, world.findIndex(d => d.date === initialDate)));
+        }
+      })
       .catch(e => {if(current) setError(e.message);});
     return () => {current=false;};
-  },[seller,seed,settings]);
+  },[seller,seed,settings,shop,initialShop,initialDate]);
+  useEffect(() => {
+    if (runs && selectedRow.current) selectedRow.current.focus();
+  }, [runs, selectedSku]);
   const series = runs?.[key], day = series?.[step], end = series ? series.length-1 : 0;
   useEffect(() => {
     if (!playing || !day) return;
@@ -120,7 +130,8 @@ export default function Stockroom({settings}) {
     <TradingActivity series={series} step={step} seller={seller}/>
     <section className="panel decision-sheet"><div className="heading"><h2>Daily SKU decisions</h2><ReplayOrderExport scenario={seller.fixture.id} seed={seed} runs={{[key]:series}}/></div>
     <div className="scroll" role="region" tabIndex="0" aria-label="Daily SKU decisions"><table><thead><tr>{['Product','Available','Sold','Remaining','Arrived','Ordered'].map(v=><th scope="col" key={v}>{v}</th>)}</tr></thead>
-    <tbody>{day.rows.map((r,i)=><tr key={r.id}>
+    <tbody>{day.rows.map((r,i)=><tr key={r.id} ref={shop===initialShop && r.id===selectedSku ? selectedRow : undefined}
+      tabIndex={shop===initialShop && r.id===selectedSku ? -1 : undefined}>
       <th scope="row">{seller.items[i]}<small>SKU {r.id} · {r.paused?'Listing paused':r.remaining===0?'Sold out at close':'In stock'}</small></th>
       {[r.available,r.sold,r.remaining,r.arrived].map((v,j)=><td key={j}>{v}</td>)}
       <td><b>{r.order}</b>{r.proposed!==r.order && <small>{r.proposed} proposed</small>}<small>{r.reason}</small></td>
