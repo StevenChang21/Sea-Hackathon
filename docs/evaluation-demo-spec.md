@@ -6,7 +6,7 @@ A judge needs to tell whether a shop's saved campaign records helped its agent m
 
 ## Solution
 
-One documented command recalculates the scores from saved decisions and simulator outcomes and opens a side-by-side demo without an API key. A separate command collects fresh runs. The opening screen shows the last timely reorder for SKU C before 12.12. The judge can inspect the evidence available at decision time and see how representative the example is across five seeds.
+One documented command recalculates the scores from saved decisions and simulator outcomes and opens a side-by-side demo without an API key. A separate command collects fresh runs. The opening screen shows the 2 December stock review for SKU C. The judge can inspect the evidence available at decision time and see how representative the example is across five seeds.
 
 ## User Stories
 
@@ -48,4 +48,4 @@ The simulator, estimator, deterministic policy and model-backed agent are suppli
 
 ## Further Notes
 
-SKU C's ten-day lead time makes 2 December the last timely restock date under the scenario assumptions. Its forced November stockout happens under every policy. The comparison tests what each arm does with the available evidence afterward.
+Under the agent demo's next-day delivery rule a 2 December restock arrives before sales on 3 December. An 11 December restock could arrive on 12 December, beyond the 4 December scoring horizon. The original registered comparison uses a ten-day lead time for SKU C. Both replay the same 2 December review after the forced November stockout.

@@ -1,4 +1,5 @@
 import hashlib
+import json
 import subprocess
 import sys
 import unittest
@@ -72,8 +73,52 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unmatched worlds"):
             compare(suite)
 
+    def test_next_day_baselines_and_receipts(self):
+        suite = read_suite(ROOT / "runs/next-day-baselines.json.gz")
+        self.assertEqual(suite.delivery_timing, "next-day")
+        registered = read_suite(ROOT / "runs/registered-baselines.json.gz")
+        expected = {(r.scenario_id, r.seed, r.arm): r.world_id for r in registered.runs}
+        self.assertEqual({(r.scenario_id, r.seed, r.arm): r.world_id for r in suite.runs}, expected)
+        for run in suite.runs:
+            due = dict.fromkeys("ABC", 0)
+            self.assertEqual(len(run.decisions), 561)
+            for decision in run.decisions:
+                self.assertEqual(decision.opening_receipts, due[decision.sku])
+                due[decision.sku] = decision.orderQty
+        report = compare(suite)
+        opening = next(s for s in report["scenarios"] if s["id"] == CAMPAIGN)["seeds"][0]
+        self.assertEqual(str(opening["arms"]["deterministic"]["total_cost"]), "31950.35")
+        self.assertEqual(str(opening["arms"]["oracle"]["total_cost"]), "1914.25")
+        self.assertEqual(opening["outcome"], "Incomplete")
+        self.assertEqual(report["delivery_timing"], "next-day")
+        suite.runs[0].delivery_timing = "registered"
+        with self.assertRaisesRegex(ValueError, "different delivery timing"):
+            compare(suite)
+
     def test_public_command_is_repeatable(self):
         command = [sys.executable, "-m", "backend.reproduce", "--json"]
         def digest():
             return hashlib.sha256(subprocess.check_output(command, cwd=ROOT)).digest()
         self.assertEqual(digest(), digest())
+
+    def test_saved_baseline_demo(self):
+        command = [sys.executable, "-m", "backend.reproduce", "--json", "--bundle",
+                   "runs/S3-seed-1-comparison.json.gz"]
+        report = json.loads(subprocess.check_output(command, cwd=ROOT))
+        self.assertEqual(report["source"], "saved-run")
+        scenario = next(s for s in report["scenarios"] if s["id"] == CAMPAIGN)
+        row = scenario["seeds"][0]
+        self.assertEqual(row["outcome"], "Incomplete")
+        self.assertIsNone(scenario["gap_closed"])
+        decisions = report["replay"]["seeds"]["1"]["decisions"]
+        self.assertEqual(set(decisions), {"deterministic", "oracle"})
+        for arm, cost, qty in [("deterministic", 8972.70, 2), ("oracle", 2147.05, 0)]:
+            score = row["arms"][arm]
+            self.assertEqual(score["total_cost"], cost)
+            self.assertFalse(score["partial_costs"])
+            self.assertEqual(len(score["missing_dates"]), 187)
+            self.assertIsNone(score["downtime_minutes"])
+            self.assertEqual(score["status"], "Incomplete")
+            self.assertEqual(decisions[arm]["orderQty"], qty)
+        for arm in ["control", "context"]:
+            self.assertIsNone(row["arms"][arm]["total_cost"])

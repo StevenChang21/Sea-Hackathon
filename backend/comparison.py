@@ -17,7 +17,8 @@ from .scoring import Count, ROOT, SavedRun, score_run
 REVISION = "3a0b2796ea2cb429a67275cdb2f2dfc747c511f3"
 SCENARIOS = ("S1-clean-steady", "S3-campaign-transfer", "S5-regime-break")
 CAMPAIGN = SCENARIOS[1]
-DEADLINE = date(2026, 12, 2)
+REPLAY_DATE = date(2026, 12, 2)
+DeliveryTiming = Literal["registered", "next-day"]
 SAMPLE = ROOT / "backend/fixtures/comparison.json.gz"
 
 
@@ -49,14 +50,17 @@ class LoggedDecision(BaseModel):
     orderQty: Count
     model_input: ModelInput | None = None
     cited_records: list[RecordRef]
+    opening_receipts: Count | None = None
 
 
 class CapturedRun(SavedRun):
+    delivery_timing: DeliveryTiming = "registered"
     world_id: str = Field(min_length=1)
     decisions: list[LoggedDecision]
 
 
 class Suite(BaseModel):
+    delivery_timing: DeliveryTiming = "registered"
     source: Literal["fixture", "saved-run"]
     scenario_revision: Literal["3a0b2796ea2cb429a67275cdb2f2dfc747c511f3"]
     runs: list[CapturedRun]
@@ -97,7 +101,7 @@ def audit_decisions(run, config):
         item = SavedDecision(seed=run.seed, arm=run.arm, orderQty=step.orderQty,
                              available_records=view.available_records if view else [],
                              cited_records=step.cited_records)
-        if run.scenario_id == CAMPAIGN and point == (DEADLINE, "C"):
+        if run.scenario_id == CAMPAIGN and point == (REPLAY_DATE, "C"):
             replay.append(item)
     return points, replay
 
@@ -118,6 +122,8 @@ def compare(suite: Suite):
     configs = {s: json.loads((ROOT / "scenarios" / f"{s}.json").read_bytes()) for s in SCENARIOS}
     captures = {}
     for run in suite.runs:
+        if run.delivery_timing != suite.delivery_timing:
+            raise ValueError("Run and suite have different delivery timing.")
         config = configs.get(run.scenario_id)
         key = (run.scenario_id, run.seed, run.arm)
         if not config or run.seed not in config["seeds"] or key in captures:
@@ -167,6 +173,6 @@ def compare(suite: Suite):
         scenarios.append(dict(id=name, seeds=seeds, eligible_seeds=coverage, gap_closed=gap,
                               totals=totals, outcomes=Counter(row["outcome"] for row in seeds)))
     replay = build_replay(ReplayBundle(source=suite.source, scenario_id=CAMPAIGN, sku="C",
-                                       date=DEADLINE.isoformat(), decisions=decisions))
-    return dict(source=suite.source, scenario_revision=suite.scenario_revision,
+                                       date=REPLAY_DATE.isoformat(), decisions=decisions))
+    return dict(source=suite.source, scenario_revision=suite.scenario_revision, delivery_timing=suite.delivery_timing,
                 scenarios=scenarios, replay=replay)
