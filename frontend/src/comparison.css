@@ -34,3 +34,6 @@
   .baseline-detail .demand-chart { grid-column: 2; grid-row: 1 / 4; }
   .baseline-detail .scroll { grid-column: 1 / -1; }
 }
+
+.decision-source { padding: 12px 0 0; font-size: .85rem; }
+.decision-source a { display: inline-block; margin: 0 16px 6px 0; }

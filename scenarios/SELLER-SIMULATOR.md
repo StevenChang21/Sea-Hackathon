@@ -2,6 +2,12 @@
 
 [Open the public simulator](https://kedai-stockroom-sea-lab.lovableopossum5.chatgpt.site). Select a seller and replay seed, choose a decision policy, then use Next day or drag the timeline. Finish run shows the final scoreboard. Reset rewinds the same run to its first completed trading day. Monetary values in the UI are rounded to whole ringgit.
 
+## Daily CSV exports
+
+In **Evaluations → Single-run score**, load a saved run or the example and choose **Export daily orders CSV**. In **Four-arm comparison**, choose the saved dataset, scenario, seed and export arm. The file contains one row per calendar day of the selected run, including raw shop-wide `total_orders` and `non_fulfilled_orders`. Each customer order counts once. The `order_count_status` column distinguishes recorded counts, partial records and unavailable dates. Missing counts are blank, and recorded zero counts are written as zero.
+
+In **Inventory** and **Live comparison**, **Export daily CSV** exports the available replay history. These simulations record units. Their exports contain daily `units_sold` and `unfilled_units`; distinct customer order counts remain blank. A running model comparison exports the completed days for both arms.
+
 ## Experiment
 
 How much do three replenishment rules cost when they manage the same Malaysian shop under identical demand? Each synthetic seller represents one category and carries three finished goods. Every policy runs on the same daily demand for a given fixture and seed. Policy decisions change stock, sales and later observations. Seller identities and product names are illustrative.

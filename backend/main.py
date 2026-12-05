@@ -2,6 +2,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 
+from .policy_trace import policy_trace
 from .scoring import EXAMPLE, SavedRun, score_run
 from .replay import router as replay_router
 from .comparison import ROOT, SAMPLE as COMPARISON_SAMPLE, compare, read_suite
@@ -15,6 +16,7 @@ COMPARISON_BUNDLES = {
 
 app = FastAPI()
 app.include_router(replay_router)
+app.add_api_route("/api/evaluation/policy", policy_trace, methods=["GET"])
 
 
 @app.get("/api/evaluation/comparison")

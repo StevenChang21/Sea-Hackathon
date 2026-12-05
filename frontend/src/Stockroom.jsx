@@ -4,12 +4,37 @@ import {makeWorld, policies, simulate} from './simulation';
 const cash = n => 'RM ' + Math.round(n).toLocaleString('en-MY');
 const dateLabel = date => new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
 import {CostChart,DemandChart} from './Charts';
+import {ReplayOrderExport} from './OrderExport';
 const explanations = {
   fixed: 'Add remaining listing stock to units already on order. At 10 units or fewer, request 25. Above 10, order zero. For example, 4 remaining + 6 incoming triggers an order; 4 + 7 does not.',
   average: 'Average up to seven days of observed sales, including zero-sales days. Target enough units for the delivery lead time plus three days, then order the gap after counting remaining and incoming units.',
   smooth: 'Weight the latest observed sales at 30% and the previous estimate at 70%, starting at three units per day. Order enough to cover the lead time plus three days and a safety buffer, after counting remaining and incoming units.'
 };
 const policyEntries = Object.entries(policies);
+
+function TradingActivity({series,step,seller}) {
+  const day=series[step];
+  const products=day.rows.map((row,i)=>({...row,name:seller.items[i]})).sort((a,b)=>b.sold-a.sold);
+  const highest=Math.max(1,products[0].sold);
+  const events=[];
+  for (let i=step; i>=0 && events.length<4; i--) {
+    for (const [j,row] of series[i].rows.entries()) {
+      for (const [type,units] of [['Restock ordered',row.order],['Delivery received',row.arrived]]) {
+        if (units && events.length<4) events.push({type,units,sku:row.id,product:seller.items[j],date:series[i].date});
+      }
+    }
+  }
+  return <div className="activity-grid">
+    <section className="panel"><div className="heading"><h2>Supplier activity</h2><small>Through {dateLabel(day.date)}</small></div>
+      {events.length ? <ol className="supplier-events">{events.map(event=><li key={[event.date,event.sku,event.type].join('-')}>
+        <div><strong>{event.product}</strong><small>{event.type} · {dateLabel(event.date)}</small></div><b>{event.units} units</b>
+      </li>)}</ol> : <p className="no-events">No restocks or deliveries through {dateLabel(day.date)}.</p>}
+    </section>
+    <section className="panel"><div className="heading"><h2>Units sold by SKU</h2><small>{dateLabel(day.date)}</small></div>
+      <ol className="product-bars">{products.map(product=><li key={product.id}><div><span>{product.name}</span><b>{product.sold} units</b></div>
+        <div className="product-track" aria-hidden="true"><i style={{width:100*product.sold/highest+'%'}}/></div></li>)}</ol>
+    </section></div>;
+}
 
 export default function Stockroom({settings}) {
   const [shop, setShop] = useState(settings.seller), [key,setKey] = useState('fixed');
@@ -51,15 +76,15 @@ export default function Stockroom({settings}) {
     <section className="toolbar"><label>Decision policy<select value={key} onChange={e=>setKey(e.target.value)}>{policyEntries.map(([k,p])=><option value={k} key={k}>{p.label}</option>)}</select></label>
     <label>Replay seed<select value={seed} onChange={e=>setSeed(Number(e.target.value))}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
     <label>Replay speed<select value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[1,2,4].map(n=><option value={n} key={n}>{n}×</option>)}</select></label><div className="control"><button className="primary" disabled={!day} onClick={()=>{if(step===end)setStep(0);setPlaying(!playing);}}>{playing?"Pause replay":step===end?"Replay again":"Play live replay"}</button><button onClick={()=>seek(0)}>Reset</button><button disabled={!day || step===end} onClick={()=>seek(step+1)}>Next day</button><button disabled={!day || step===end} onClick={()=>seek(end)}>Finish run</button></div></section>
-    <aside className="rule"><strong>{policies[key].label}</strong><p>{explanations[key]}</p></aside>
+    <details className="policy-explanation"><summary>How {policies[key].label.toLowerCase()} decides</summary><p>{explanations[key]}</p></details>
     {error && <p role="alert">{error}</p>}{!day && !error && <p role="status">Preparing replay…</p>}
     {day && <>
     <div className="analytics-grid"><section className="panel"><div className="heading"><div><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
     <CostChart runs={runs} entries={policyEntries} selected={key} step={step} formatDate={dateLabel}/>
     <label className="timeline">Replay day {step+1} of {end+1}<input aria-label="Replay day" aria-valuetext={'Day '+(step+1)+' of '+(end+1)+', '+dateLabel(day.date)} type="range" min="1" max={end+1} value={step+1} onChange={e=>seek(Number(e.target.value)-1)}/></label>
     <div className="axis"><span>{dateLabel(series[0].date)}</span><span>{dateLabel(series[end].date)}</span></div></section><section className="panel"><DemandChart day={day} target={settings.fillTarget}/></section></div>
-    {day && <section className="trading"><div className="heading"><div><h2>{seller.name} · {dateLabel(day.date)}</h2></div><span className={playing?"onair running":"onair"}>{playing?"Replay running":step===end?"Replay complete":"Replay paused"} · Day {step+1}</span></div><div className="tradegrid" key={day.date}>{day.rows.map((r,i)=><article key={r.id}><small>SKU {r.id}</small><h3>{seller.items[i]}</h3><strong>{r.sold} <small>units sold</small></strong><p>{r.paused?"Listing paused":r.remaining===0?"Sold out at day end":r.remaining+" units left"}</p>{r.arrived>0 && <p className="event">Delivery received · {r.arrived} units</p>}{r.order>0 && <p className="event">Restock ordered · {r.order} units</p>}</article>)}</div></section>}
-    <section className="panel"><h2>Daily SKU decisions</h2><div className="scroll"><table><thead><tr>{['Product','Available','Sold','Remaining','Arrived','Ordered'].map(v=><th key={v}>{v}</th>)}</tr></thead>
+    <TradingActivity series={series} step={step} seller={seller}/>
+    <section className="panel"><div className="heading"><h2>Daily SKU decisions</h2><ReplayOrderExport scenario={seller.fixture.id} seed={seed} runs={{[key]:series}}/></div><div className="scroll"><table><thead><tr>{['Product','Available','Sold','Remaining','Arrived','Ordered'].map(v=><th key={v}>{v}</th>)}</tr></thead>
     <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]} <small>{r.reason} · SKU {r.id}{r.paused?' · paused':''}</small></th>{[r.available,r.sold,r.remaining,r.arrived,r.order].map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></section>
     <section className="panel"><h2>Scoreboard through {dateLabel(day.date)}</h2><div className="scroll"><table><thead><tr><th>Policy</th><th>Total cost</th><th>Stockout SKU-days</th><th>Units ordered</th></tr></thead><tbody>{policyEntries.map(([k,p])=><tr key={k}><th>{p.label}</th><td>{cash(runs[k][step].cost)}</td><td>{runs[k][step].downtime}</td><td>{runs[k][step].ordered}</td></tr>)}</tbody></table></div></section>
     <details><summary>Scenario assumptions and scoring</summary><p>Fictional sellers. The replay uses the repository’s {seller.fixture.id} fixture. SKU A, B and C deliveries take 5, 7 and 10 days respectively. Orders are subject to supplier caps. A stockout SKU-day means zero listing stock at day end or a forced closure. Total cost includes lost margin on unfilled simulated demand, RM0.05 per unit held overnight and RM20 per order. Policies see observed sales and inventory, while the evaluator scores hidden demand.</p></details></>}</main></>;

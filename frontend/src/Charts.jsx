@@ -1,32 +1,73 @@
-import React from 'react';
+import React, {useEffect, useState} from 'react';
+
+const compact = new Intl.NumberFormat('en-MY',{notation:'compact',maximumFractionDigits:1});
+const ringgit = new Intl.NumberFormat('en-MY',{style:'currency',currency:'MYR'});
 
 export function DemandChart({day,target}) {
-  const filled=day.demand ? 100*day.sold/day.demand : null;
-  return <figure className="demand-chart"><figcaption>Demand fulfilled</figcaption>
-    <div className="demand-ring" style={{'--filled':(filled ?? 0)+'%','--remainder':filled===null?'#edf0f6':'#ff69b4'}}>
-      <strong>{filled===null?'—':filled.toFixed(1)+'%'}</strong>
+  const filled = day.demand ? 100 * day.sold / day.demand : null;
+  const segments = 30;
+  const lit = Math.round((filled ?? 0) * segments / 100);
+  return <figure className="demand-chart">
+    <figcaption>Demand fulfilled</figcaption>
+    <div className="fill-gauge">
+      <svg viewBox="0 0 220 115" aria-hidden="true">{Array.from({length:segments},(_,i)=>
+        <line key={i} x1="13" y1="106" x2="35" y2="106" transform={'rotate('+180*i/(segments-1)+' 110 106)'}
+          stroke={i<lit?'#273339':'#dce1e1'} strokeWidth="6" strokeLinecap="round"/>)}</svg>
+      <strong>{filled===null?'No demand':filled.toFixed(1)+'%'}</strong>
     </div>
-    <dl><div><dt><i className="filled-key"/>Units sold</dt><dd>{day.sold.toLocaleString()}</dd></div>
-      <div><dt><i className="missed-key"/>Unfilled units</dt><dd>{(day.demand-day.sold).toLocaleString()}</dd></div></dl>
-    <small>Fill-rate target ≥ {target}%</small></figure>;
+    <dl><div><dt>Units sold</dt><dd>{day.sold.toLocaleString()}</dd></div>
+      <div><dt>Unfilled units</dt><dd>{(day.demand-day.sold).toLocaleString()}</dd></div>
+      <div><dt>Fill-rate target</dt><dd>{target}%</dd></div></dl>
+  </figure>;
 }
 
-const palette=['#3a36db','#df368d','#128567'];
-const compact=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1});
 export function CostChart({runs,entries,selected,step,formatDate}) {
-  const end=Math.max(1,step);
-  const peak=Math.max(1,...entries.map(([key])=>runs[key][step].cost));
-  const x=i=>2+96*i/end;
-  const y=value=>96-92*value/peak;
-  const points=key=>runs[key].slice(0,step+1).map((d,i)=>x(i)+','+y(d.cost)).join(' ');
-  return <div className="cost-chart"><div className="chart-legend">{entries.map(([key,policy],i)=>
-    <span key={key}><i style={{background:palette[i%3]}}/>{policy.label}<b>RM {Math.round(runs[key][step].cost).toLocaleString()}</b></span>)}</div>
-    <div className="plot"><div className="plot-scale">{[peak,peak/2,0].map(v=><span key={v}>{compact.format(v)}</span>)}</div>
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={'Cumulative policy costs in ringgit through '+runs[selected][step].date}>
-      <defs><linearGradient id="cost-wash" x2="0" y2="1"><stop stopColor={palette[entries.findIndex(([key])=>key===selected)%3]} stopOpacity=".22"/><stop offset="1" stopColor="white" stopOpacity=".05"/></linearGradient></defs>
-      {[4,50,96].map(v=><line key={v} x1="0" x2="100" y1={v} y2={v} stroke="#d7dfea" strokeDasharray="4 4" vectorEffect="non-scaling-stroke"/>)}
-      <polygon points={'2,96 '+points(selected)+' '+x(step)+',96'} fill="url(#cost-wash)"/>
-      {entries.map(([key],i)=><polyline key={key} points={points(key)} fill="none" stroke={palette[i%3]} strokeWidth={key===selected?3:2} vectorEffect="non-scaling-stroke"/>)}
-    </svg>{entries.map(([key],i)=><i key={key} className="end-dot" style={{left:x(step)+'%',top:y(runs[key][step].cost)+'%',background:palette[i%3]}}/>)}</div>
-    <div className="chart-dates"><span>{formatDate(runs[selected][0].date)}</span>{step>0 && <span>{formatDate(runs[selected][step].date)}</span>}</div></div>;
+  const [inspect,setInspect] = useState(null);
+  const last = Math.min(...entries.map(([key])=>runs[key].length))-1;
+  const peak = Math.max(1,...entries.map(([key])=>runs[key][last].cost));
+  const focused = inspect===null ? step : Math.min(last,inspect);
+  const series = runs[selected];
+  const opening = series[0];
+  useEffect(()=>setInspect(null),[selected,step,opening]);
+  const reading = entries.map(([key,policy])=>policy.label+' '+ringgit.format(runs[key][focused].cost)).join(', ');
+  const x = i => 2+96*i/Math.max(1,last);
+  const y = cost => 96-92*cost/peak;
+  const color = i => entries[i][0]===selected ? '#1675ad' : ['#596165','#8b7652','#707b8c'][i%3];
+  const points = (key,from,to) => runs[key].slice(from,to+1).map((day,i)=>x(i+from)+','+y(day.cost)).join(' ');
+  function inspectPoint(event) {
+    const bounds=event.currentTarget.getBoundingClientRect();
+    const fraction=((event.clientX-bounds.left)/bounds.width-.02)/.96;
+    setInspect(Math.max(0,Math.min(last,Math.round(last*fraction))));
+  }
+  function inspectKey(event) {
+    const offsets={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1};
+    if (event.key==='Escape') {setInspect(null); return;}
+    if (!(event.key in offsets) && event.key!=='Home' && event.key!=='End') return;
+    event.preventDefault();
+    const next=event.key==='Home'?0:event.key==='End'?last:focused+offsets[event.key];
+    setInspect(Math.max(0,Math.min(last,next)));
+  }
+  return <div className="cost-chart">
+    <div className="cost-headline"><strong>{ringgit.format(series[step].cost)}</strong><span>{entries.find(([key])=>key===selected)[1].label}</span></div>
+    <div className="chart-legend">{entries.map(([key,policy],i)=><span key={key}><i style={{background:color(i)}}/>{policy.label}</span>)}</div>
+    <div className="plot" role="slider" tabIndex={0} aria-label="Inspect daily policy costs"
+      aria-valuemin={1} aria-valuemax={last+1} aria-valuenow={focused+1} aria-valuetext={formatDate(series[focused].date)+', '+reading}
+      onFocus={()=>setInspect(step)} onBlur={()=>setInspect(null)} onKeyDown={inspectKey}
+      onPointerMove={inspectPoint} onPointerDown={inspectPoint} onPointerLeave={()=>setInspect(null)}>
+      <div className="plot-scale">{[peak,peak/2,0].map(v=><span key={v}>{compact.format(v)}</span>)}</div>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={'Cumulative inventory cost in ringgit, '+formatDate(series[0].date)+' to '+formatDate(series[last].date)+'. Selected '+formatDate(series[step].date)+', '+ringgit.format(series[step].cost)+'.'}>
+        {[4,50,96].map(v=><line key={v} x1="0" x2="100" y1={v} y2={v} stroke="#dce1e2" strokeDasharray="3 4" vectorEffect="non-scaling-stroke"/>)}
+        {entries.map(([key],i)=><g key={key} fill="none" stroke={color(i)}>
+          {step<last && <polyline points={points(key,step,last)} strokeWidth="1.5" opacity=".68" strokeDasharray="4 3" vectorEffect="non-scaling-stroke"/>}
+          <polyline points={points(key,0,step)} strokeWidth={key===selected?2.8:1.8} vectorEffect="non-scaling-stroke"/>
+        </g>)}
+        <line x1={x(focused)} x2={x(focused)} y1="1" y2="98" stroke="#7e888b" strokeDasharray="2 3" vectorEffect="non-scaling-stroke"/>
+      </svg>
+      {entries.map(([key],i)=><i key={key} className="end-dot" style={{left:x(focused)+'%',top:y(runs[key][focused].cost)+'%',background:color(i)}}/>)}
+      {inspect!==null && <div className="cost-tooltip" style={focused<=last/2?{right:'1%'}:{left:'1%'}}>
+        <strong>{formatDate(series[focused].date)}</strong>{entries.map(([key,policy])=><div key={key}><span>{policy.label}</span><b>{ringgit.format(runs[key][focused].cost)}</b></div>)}</div>}
+    </div>
+    <div className="chart-dates"><span>{formatDate(series[0].date)}</span>{last>3 && <span>{formatDate(series[Math.floor(last/2)].date)}</span>}{last>0 && <span>{formatDate(series[last].date)}</span>}</div>
+    {step<last && <small className="chart-note">Dashed lines show completed days after the replay cursor.</small>}
+  </div>;
 }

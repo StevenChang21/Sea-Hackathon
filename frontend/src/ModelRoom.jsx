@@ -3,6 +3,7 @@ import {sellers} from './sellers';
 import {makeWorld, policies, simulate} from './simulation';
 import {modelUrl, remotePolicy} from './model';
 import {CostChart, DemandChart} from './Charts';
+import {ReplayOrderExport} from './OrderExport';
 import './comparison.css';
 
 const money = new Intl.NumberFormat('en-MY', {style:'currency', currency:'MYR'});
@@ -10,16 +11,21 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short
 const formatDate = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
 const chartEntries = [['baseline',{label:'Fixed reorder baseline'}], ['model',{label:'Agentic model'}]];
 
-function PolicyPanel({name,day,seller,empty,target}) {
+function PolicyPanel({name,day,seller,empty,target,model=false}) {
   return <section className="policy-panel"><h2>{name}</h2>
     {day ? <><div className="policy-cost"><small>Cumulative cost</small><strong>{money.format(day.cost)}</strong></div>
     <dl><div><dt>Stockout SKU-days</dt><dd>{day.downtime}</dd></div><div><dt>Units ordered</dt><dd>{day.ordered}</dd></div></dl>
     <DemandChart day={day} target={target}/>
-    <div className="scroll"><table><caption>Decisions · {formatDate(day.date)}</caption><thead><tr><th>SKU</th><th>Sold</th><th>Proposed</th><th>Ordered</th></tr></thead>
-    <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]}</th><td>{r.sold}</td><td>{r.proposed}</td><td>{r.order}<small>{r.reason}</small></td></tr>)}</tbody></table></div></> : <p>{empty}</p>}</section>;
+    <div className="scroll"><table><caption>Decisions · {formatDate(day.date)}</caption><thead><tr><th>SKU</th><th>Sold</th><th>Proposed</th>{model && <th>After sizing</th>}<th>Ordered</th></tr></thead>
+    <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]}</th><td>{r.sold}</td><td>{r.proposed}</td>{model && <td>{r.requested}</td>}<td>{r.order}<small>{r.reason}</small></td></tr>)}</tbody></table></div>
+    {model && <details className="decision-source"><summary>How to read this log</summary>
+      <p>Proposed is the quantity returned by the decision service. After sizing applies the seller’s order multiplier. Ordered is what entered the delivery schedule after supplier and seller limits.</p>
+      <a href="https://github.com/StevenChang21/Sea-Hackathon/blob/6a387e1/frontend/src/model.js#L15-L32">Model request and response</a>
+      <a href="https://github.com/StevenChang21/Sea-Hackathon/blob/6a387e1/frontend/src/settings.js#L25-L34">Order guardrails</a>
+    </details>}</> : <p>{empty}</p>}</section>;
 }
 
-function ComparisonReplay({baseline,modelDays,running,seller,target}) {
+function ComparisonReplay({baseline,modelDays,running,seller,seed,target}) {
   const count = modelDays === null ? baseline.length : modelDays.length;
   const last = count - 1;
   const [cursor,setCursor] = useState(modelDays === null ? last : 0);
@@ -63,8 +69,11 @@ function ComparisonReplay({baseline,modelDays,running,seller,target}) {
     </> : <p>{running?'Waiting for the first model day.':'No completed model days to replay.'}</p>}
   </section><div className={modelDays===null ? "baseline-detail" : "policy-pair"}>
     <PolicyPanel name="Fixed reorder baseline" day={day} seller={seller} target={target} empty="Waiting for the first comparison day."/>
-    {modelDays!==null && <PolicyPanel name="Agentic model" day={modelDays?.[cursor]} seller={seller} target={target} empty="Waiting for the first completed model day."/>}
-  </div></>;
+    {modelDays!==null && <PolicyPanel model name="Agentic model" day={modelDays?.[cursor]} seller={seller} target={target} empty="Waiting for the first completed model day."/>}
+  </div>
+    {count>0 && <ReplayOrderExport scenario={seller.fixture.id} seed={seed}
+      runs={modelDays===null ? {baseline} : {baseline:baseline.slice(0,count),model:modelDays}}/>}
+  </>;
 }
 
 export default function ModelRoom({settings}) {
@@ -75,6 +84,7 @@ export default function ModelRoom({settings}) {
   const active = useRef(null);
   const seller = sellers[shop];
   const running = status==='Running';
+  const showBaseline = modelDays===null || (!running && modelDays.length===0);
 
   useEffect(() => {
     const load = new AbortController();
@@ -122,8 +132,9 @@ export default function ModelRoom({settings}) {
       <label>Replay seed<select value={seed} disabled={running} onChange={e=>setSeed(+e.target.value)}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
       <div className="control"><span role="status">{modelDays===null?'Baseline preview':status+' · '+modelDays.length+' of '+baseline.length+' days'}</span>
         {config?.endpoint && (running ? <button onClick={stop}>Stop run</button> : <button className="primary" disabled={!baseline} onClick={run}>{modelDays===null?'Run comparison':'New comparison'}</button>)}</div></section>
-    {(error || configError) && <p role="alert">{error || configError}</p>}
-    {baseline && <ComparisonReplay key={shop+'-'+seed+'-'+runId} baseline={baseline} modelDays={modelDays} running={running} seller={seller} target={settings.fillTarget}/>}
+    {(error || configError) && <p role="alert">{error || configError}{modelDays?.length===0 && !running && ' Showing the baseline replay.'}</p>}
+    {baseline && <ComparisonReplay key={shop+'-'+seed+'-'+runId+'-'+showBaseline} baseline={baseline} modelDays={showBaseline ? null : modelDays} running={running} seller={seller} seed={seed} target={settings.fillTarget}/>}
+    {!config?.endpoint && <p className="policy-note">For a recorded decision with inventory, demand and supplier evidence, <a href="#/evaluation/policy">inspect the stock policy trace</a>.</p>}
     <p className="policy-note">Order sizing · {settings.level} · {settings.maxUnits} units per order · Paused listings {settings.holdPaused?'held':'eligible'} · <a href="#/dashboard">Edit settings</a></p>
     {config?.app && <p><a className="action" href={config.app} target="_blank" rel="noreferrer">Open model app</a></p>}
     <details><summary>{config?.endpoint ? 'Model connection' : 'Connect a model for side-by-side results'}</summary><p>Set <code>decisionEndpoint</code> in <code>frontend/public/model-config.json</code> to your decision API and publish the updated configuration. Each completed model day becomes available for replay.</p></details></main>;

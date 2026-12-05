@@ -49,6 +49,7 @@ def main():
     app.include_router(evaluation_api.router)
 
     @app.get("/evaluation")
+    @app.get("/evaluation/policy")
     @app.get("/evaluation/replay")
     @app.get("/comparison")
     def page():

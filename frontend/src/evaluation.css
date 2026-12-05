@@ -63,3 +63,7 @@
   .workspace .report-links { padding:12px 10px 0; gap:2px; }
   .workspace .report-links a { font-size:12px; padding:8px; }
 }
+
+.order-export { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.order-export small { flex: 1 1 220px; color: #526678; font-size: .8rem; }
+.order-export button { white-space: nowrap; }

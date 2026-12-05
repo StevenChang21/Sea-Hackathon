@@ -1,3 +1,4 @@
+import {SavedOrderExport} from './OrderExport';
 import {reportUrl} from "./reportMode.js";
 import React, { useEffect, useState } from "react";
 import { ReplayDecisions } from "./CampaignReplay.jsx";
@@ -27,6 +28,7 @@ export default function Comparison() {
 function DatasetReport({dataset, picker}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [exportArm,setExportArm] = useState("deterministic");
   const [scenario, setScenario] = useState(opening);
   const [seed, setSeed] = useState(1);
   useEffect(() => {
@@ -49,6 +51,8 @@ function DatasetReport({dataset, picker}) {
 
   const report = data.scenarios.find(item => item.id === scenario);
   const row = report.seeds.find(item => item.seed === seed);
+  const availableArms = arms.filter(arm => row.arms[arm].daily_orders);
+  const selectedArm = availableArms.includes(exportArm) ? exportArm : availableArms[0];
   return <main className="evaluation campaign-replay comparison">
     <header className="score-header"><div><h1>Stock decision comparison</h1>
       <p>{data.source === "fixture" ? "Test fixture · Synthetic outcomes for checking the scorer." : "Saved simulation outcomes"}
@@ -78,7 +82,10 @@ function DatasetReport({dataset, picker}) {
       <div className="score-actions"><label htmlFor="comparison-seed">Inspect seed</label>
       <select id="comparison-seed" value={seed} onChange={e => setSeed(Number(e.target.value))}>
         {report.seeds.map(item => <option key={item.seed} value={item.seed}>{item.seed}</option>)}
-      </select></div></div>
+      </select>{selectedArm && <><label htmlFor="export-arm">Export arm</label>
+      <select id="export-arm" value={selectedArm} onChange={e=>setExportArm(e.target.value)}>
+        {availableArms.map(arm=><option key={arm}>{arm}</option>)}</select>
+      <SavedOrderExport score={row.arms[selectedArm]} source={data.source+'-'+data.delivery_timing}/></>}</div></div>
     {arms.map(arm => {
       const score = row.arms[arm];
       if (!score.issues.length && !score.missing_dates.length) return null;

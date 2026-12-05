@@ -91,6 +91,9 @@ export function offlineScore(run) {
   return {
     scenario_id:run.scenario_id,arm:run.arm,seed:run.seed,start,end,missing_dates:missing,
     status:missing.length ? 'Incomplete' : windows.some(w => w.status === 'Breach') ? 'Breach' : 'Eligible',
+    daily_orders:Object.fromEntries(run.days
+      .filter(day => day.total_orders != null || day.non_fulfilled_orders != null)
+      .map(day => [day.date,{total_orders:day.total_orders ?? null,non_fulfilled_orders:day.non_fulfilled_orders ?? null}])),
     partial_costs:records.size !== calendar.length,order_cost:orderCost,holding_cost:holdingCents/100,
     lost_margin:lostMargin,total_cost:((orderCost+lostMargin)*100+holdingCents)/100,
     downtime_minutes:downtime,peak,windows

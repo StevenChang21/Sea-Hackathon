@@ -9,12 +9,14 @@ import './style.css';
 import Comparison from './Comparison';
 import RunScore from './RunScore';
 import CampaignReplay from './CampaignReplay';
+import PolicyTrace from './PolicyTrace';
 import './evaluation.css';
 
 const reports = [
   {path:'/comparison', label:'Four-arm comparison', page:Comparison},
   {path:'/evaluation', label:'Single-run score', page:RunScore},
-  {path:'/evaluation/replay', label:'Campaign replay', page:CampaignReplay}
+  {path:'/evaluation/replay', label:'Campaign replay', page:CampaignReplay},
+  {path:'/evaluation/policy', label:'Policy trace', page:PolicyTrace}
 ];
 const initialPath = location.pathname.replace(/\/$/, '');
 if (reports.some(report => report.path === initialPath)) {
