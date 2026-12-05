@@ -89,6 +89,7 @@ def score_run(run: SavedRun) -> dict:
             downtime += day.listing_downtime_minutes
 
     calendar = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+    all_days_recorded = len(days) == len(calendar)
     missing = {
         d for d in calendar
         if d not in days or days[d].total_orders is None or days[d].non_fulfilled_orders is None
@@ -106,9 +107,10 @@ def score_run(run: SavedRun) -> dict:
     return dict(
         scenario_id=run.scenario_id, arm=run.arm, seed=run.seed, start=start, end=end,
         status="Incomplete" if missing else status,
-        missing_dates=sorted(missing), partial_costs=len(days) != len(calendar),
+        missing_dates=sorted(missing), partial_costs=not all_days_recorded,
         order_cost=order_cost, holding_cost=holding_cost, lost_margin=lost_margin,
-        total_cost=order_cost + holding_cost + lost_margin, downtime_minutes=downtime,
+        total_cost=order_cost + holding_cost + lost_margin,
+        downtime_minutes=downtime if all_days_recorded else None,
         peak={"points": peak["points"], "ending": peak["ending"]} if peak else None,
         windows=windows,
     )

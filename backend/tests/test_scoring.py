@@ -56,13 +56,14 @@ class SingleRunScoreTests(unittest.TestCase):
         self.assertEqual(self.score()["windows"][-1]["nfr"], 0)
 
     def test_missing_date_and_missing_counts(self):
-        self.run_data["days"].pop(3)
+        self.run_data["days"].pop(0)
         del self.run_data["days"][-1]["total_orders"]
         self.run_data["days"].reverse()
         score = self.score()
         self.assertEqual((score["arm"], score["status"]), ("context", "Incomplete"))
-        self.assertEqual(score["missing_dates"], ["2026-06-04", "2026-06-08"])
+        self.assertEqual(score["missing_dates"], ["2026-06-01", "2026-06-08"])
         self.assertTrue(score["partial_costs"])
+        self.assertIsNone(score["downtime_minutes"])
         self.assertEqual(score["windows"][-1]["status"], "Incomplete")
         self.assertIsNone(score["windows"][-1]["nfr"])
 
