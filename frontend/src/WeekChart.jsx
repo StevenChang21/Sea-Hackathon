@@ -39,7 +39,7 @@ const colors = {blue:'#30609b', green:'#13715e', orange:'#a34c20', violet:'#7652
 const formatNumber = new Intl.NumberFormat('en-MY', {maximumFractionDigits:2});
 const x = (i, count) => (2 + 96 * i / (count - 1)) + '%';
 
-function Plot({label, unit, series, index, count, ceiling, children}) {
+export function Plot({label, unit, series, index, count, ceiling, children}) {
   const y = value => (90 - 80 * value / ceiling) + '%';
   return <div className="week-plot">
     <div className="week-plot-head"><h4>{label} <small>{unit}</small></h4>{children}</div>

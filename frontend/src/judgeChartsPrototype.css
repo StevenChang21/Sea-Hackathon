@@ -1,0 +1,45 @@
+.judge-preview { padding-bottom: 90px !important; }
+.judge-preview .page-title { margin-bottom: 12px; }
+.judge-preview .week-clock { padding: 12px 18px; }
+.judge-preview .week-clock-head h2 { margin: 2px 0; font-size: clamp(1.1rem,2vw,1.5rem); }
+.judge-preview .week-clock > p { margin: 5px 0 8px; }
+.judge-preview .week-days button { display: inline-flex; justify-content: center; align-items: baseline; gap: 5px; padding: 5px 1px; }
+.judge-preview .week-status { font-size: .78rem; }
+.proto-toolbar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin: 12px 0 8px; }
+.proto-toolbar b { margin-right: auto; }
+.proto-toolbar label, .proto-spot label { font-size: .85rem; }
+.proto-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.proto-arm, .proto-board { background: white; border: 1px solid var(--line); border-radius: 10px; padding: clamp(10px,1.6vw,22px); min-width: 0; }
+.proto-arm.proto-control { display: block; margin: 0; align-self: stretch; border-top: 4px solid #586e8b; }
+.proto-arm.proto-context { border-top: 4px solid #13715e; }
+.proto-arm-title { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px; }
+.proto-arm-title h2 { font-size: clamp(1.15rem,2.4vw,1.6rem); }
+.proto-arm-title p { width: 100%; margin: 2px 0 6px; color: #42546a; font-size: .9rem; }
+.proto-chart { margin: 10px 0; border-top: 1px solid var(--line); }
+.proto-chart .week-plot-head h4 { font-size: .96rem; }
+.proto-chart .week-plot svg { height: 70px; }
+.proto-chart .week-series { gap: 1px 8px; min-height: 38px; align-content: start; }
+.proto-dates { display: flex; justify-content: space-between; margin-left: 30px; font-size: .72rem; color: #526678; }
+.proto-arm h3 { margin: 18px 0 0; font-size: 1.1rem; }
+.proto-results { margin: 12px 0 0; border-top: 1px solid var(--line); }
+.proto-results div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; padding: 5px 0; font-size: .82rem; }
+.proto-results dd { margin: 0; font-weight: 650; }
+.proto-spot > label { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 9px; }
+.proto-spot .proto-chart svg { height: 145px; }
+.proto-spot .week-series b { font-size: 1.25rem; }
+.proto-board table { margin: 0; table-layout: fixed; }
+.proto-board th, .proto-board td { text-align: left; padding: 9px 7px; font-size: .87rem; vertical-align: middle; }
+.proto-board thead th { font-size: 1rem; }
+.proto-board small { display: block; color: #526678; font-size: .76rem; }
+.proto-track { height: 7px; margin: 3px 0 0; border-radius: 3px; background: #eef1f4; display: block; }
+.proto-track i { height: 100%; background: #586e8b; display: block; border-radius: inherit; }
+.proto-track.proto-context i { background: #13715e; }
+.proto-switch { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 10px; background: #17273e; color: white; border-radius: 24px; padding: 4px; box-shadow: 0 3px 14px #17273e40; }
+.proto-switch b { font-size: .84rem; white-space: nowrap; }
+.proto-switch button { border: 0; border-radius: 50%; width: 36px; height: 36px; padding: 0; background: #314159; color: white; }
+@media(max-width:600px) {
+  .proto-columns { gap: 6px; }
+  .judge-preview .week-days small { display: none; }
+  .proto-chart .week-series { min-height: 60px; }
+  .proto-arm-title p { min-height: 2.5em; }
+}

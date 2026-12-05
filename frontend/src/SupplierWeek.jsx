@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import week from './supplierWeek.json';
 import WeekChart, {InfoTip} from './WeekChart';
+import JudgeChartsPrototype from './JudgeChartsPrototype';
 import './supplierWeek.css';
 
 const scenes = [
@@ -77,7 +78,8 @@ function Scorecard({control, context, complete, index}) {
 }
 
 export default function SupplierWeek() {
-  const [index,setIndex] = useState(0);
+  const preview = import.meta.env.DEV && new URLSearchParams(location.search).has('variant');
+  const [index,setIndex] = useState(preview ? turningPoint : 0);
   const [playing,setPlaying] = useState(false);
   const control = week.control[index], context = week.context[index];
   const complete = index === lastDay;
@@ -96,7 +98,7 @@ export default function SupplierWeek() {
     if (complete) setIndex(0);
     setPlaying(!playing);
   }
-  return <main className="supplier-week">
+  return <main className={'supplier-week' + (preview ? ' judge-preview' : '')}>
     <div className="page-title"><div><h1>Live comparison</h1><p>Recorded supplier-cap replay · 1–7 December 2026 · Offline simulation</p></div>
       <a href="#/model/sandbox">Model sandbox</a></div>
     <section className="week-clock" aria-label="Replay controls">
@@ -109,6 +111,6 @@ export default function SupplierWeek() {
           onClick={() => {setPlaying(false); setIndex(i);}}><small>{dateLabel(d.date, {weekday:'short'})}</small><b>{shortDate(d.date)}</b></button>)}</div>
       <p role="status" className="week-status">{playing ? 'Playing' : index === turningPoint ? 'Paused at the first repeat question' : complete ? 'Replay complete' : 'Ready to play'}</p>
     </section>
-    {complete ? [scorecard, panes] : [panes, scorecard]}
+    {preview ? <JudgeChartsPrototype week={week} index={index}/> : complete ? [scorecard, panes] : [panes, scorecard]}
   </main>;
 }
