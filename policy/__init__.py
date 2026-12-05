@@ -16,6 +16,8 @@ class StockState:
     confirmed_inbound contains outstanding (arrival day, units) pairs only.
     stock_cancellation means an unresolved seller-visible stock-related cancellation.
     sellable_stock_confirmed means a receipt or correction since the risk arose.
+    confirmed_sellable_units is the seller's current opening total after receipts
+    and corrections. Supply None when the count is unavailable or out of date.
     """
 
     listing_stock: int
@@ -23,6 +25,7 @@ class StockState:
     stock_cancellation: bool = False
     sellable_stock_confirmed: bool = False
     confirmed_inbound: tuple[tuple[date, int], ...] = ()
+    confirmed_sellable_units: int | None = None
 
 
 @dataclass(frozen=True)
@@ -34,6 +37,7 @@ class Decision:
     unchecked_cap: bool = False
     unknown_campaign_lift: bool = False
     records: list = field(default_factory=list)
+    unknown_sellable_stock: bool = False
 
 
 def decide(
@@ -53,14 +57,18 @@ def decide(
     for arrival, units in stock.confirmed_inbound:
         inbound[arrival] += units
 
+    count = stock.confirmed_sellable_units
+    has_sellable_units = count > 0 if count is not None else stock.sellable_stock_confirmed
     if stock.listing_paused:
-        pause = not stock.sellable_stock_confirmed
+        pause = not has_sellable_units
     else:
-        pause = (stock.listing_stock > 0 and stock.stock_cancellation
-                 and not stock.sellable_stock_confirmed and inbound[day] == 0)
+        unresolved_risk = stock.stock_cancellation and not has_sellable_units and inbound[day] == 0
+        pause = stock.listing_stock > 0 and (count == 0 or unresolved_risk)
 
     lead = seller_replies.get("lead_time")
     question = next((key for key in ("lead_time", "supplier_cap") if key not in seller_replies), None)
+    if count is None and stock.stock_cancellation:
+        return Decision(0, pause, question, "unknown sellable stock", unknown_sellable_stock=True)
     if lead is None:
         return Decision(0, pause, question, "unknown lead time")
     if question:
@@ -71,7 +79,7 @@ def decide(
         return Decision(0, pause, None, "insufficient demand evidence", unchecked_cap=cap is None)
 
     lift = learn_campaign_lift(history, day, campaigns)
-    projected = stock.listing_stock
+    projected = stock.listing_stock if count is None else count
     needed = 0
     unknown_lift = False
     for offset in range(2 * lead):
