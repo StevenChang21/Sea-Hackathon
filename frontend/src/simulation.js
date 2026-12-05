@@ -1,3 +1,4 @@
+import {defaults,orderDecision} from './settings.js';
 export const policies = {
   fixed: {
     label: 'Fixed reorder point',
@@ -60,13 +61,14 @@ export function makeWorld(fixture, seed = 1) {
   return days;
 }
 
-export async function simulate(fixture, world, policy, onDay) {
+export async function simulate(fixture, world, policy, onDay, settings=defaults) {
   const agent = policy.create();
   const states = fixture.skus.map(s => ({ stock: s.initial_stock, pending: [], history: [] }));
   const days = [];
-  const totals = {cost: 0, downtime: 0, ordered: 0};
+  const totals = {cost: 0, downtime: 0, ordered: 0, demand:0, sold:0, skuDays:0};
   for (const [day, {date, items}] of world.entries()) {
     const rows = [];
+    let remaining=settings.dailyLimit;
     for (const [i, sku] of fixture.skus.entries()) {
       const state = states[i];
       const arrived = state.pending.filter(o => o.day === day).reduce((n,o) => n + o.qty, 0);
@@ -80,17 +82,24 @@ export async function simulate(fixture, world, policy, onDay) {
       const observation = {date, sku: sku.id, stock: paused ? 0 : state.stock, leadDays: sku.lead_time_days,
         inTransit: state.pending.reduce((n,o) => n + o.qty, 0), history: state.history,
         campaigns: fixture.shop.campaigns};
+      const limits={minimum:settings.minimums?.[fixture.id]?.[sku.id] ?? 1,
+        cap:fixture.seller.supplier_cap[sku.id],remaining,paused};
+      observation.orderLimits={...limits,maxUnits:settings.maxUnits,ordersEnabled:settings.ordersEnabled,holdPaused:settings.holdPaused};
       const decision = await agent.decide(structuredClone(observation));
       const requested = typeof decision === "object" && decision !== null ? decision.quantity : decision;
       if (!Number.isSafeInteger(requested) || requested < 0) throw Error('Policy must return a nonnegative integer');
-      const order = Math.min(requested, fixture.seller.supplier_cap[sku.id]);
+      const {quantity:order,reason}=orderDecision(requested,settings,limits);
+      remaining-=order;
+      totals.demand+=demand;
+      totals.sold+=sold;
+      totals.skuDays++;
       if (order) state.pending.push({day: day + sku.lead_time_days, qty: order});
       const cost = (demand - sold) * sku.margin_per_unit + state.stock * fixture.cost_model.holding_cost_per_unit_day
         + (order ? fixture.cost_model.order_fixed_cost : 0);
       totals.cost += cost;
       totals.downtime += Number(paused || state.stock === 0);
       totals.ordered += order;
-      rows.push({id:sku.id, arrived, available, sold, remaining:observation.stock, proposed:decision?.proposed ?? requested, requested, order, paused});
+      rows.push({id:sku.id, arrived, available, sold, remaining:observation.stock, proposed:decision?.proposed ?? requested, requested, order, reason, paused});
     }
     days.push({date, rows, ...totals});
     onDay?.(days.at(-1), day);

@@ -8,7 +8,7 @@ function PolicyPanel({name,day,seller,empty}) {
   return <section className="policy-panel"><h2>{name}</h2><div className="policy-cost"><small>Cumulative cost</small><strong>{day?money.format(day.cost):'—'}</strong></div>
     <dl><div><dt>Stockout SKU-days</dt><dd>{day?.downtime??'—'}</dd></div><div><dt>Units ordered</dt><dd>{day?.ordered??'—'}</dd></div></dl>
     {day ? <table><caption>Decisions · {day.date}</caption><thead><tr><th>SKU</th><th>Sold</th><th>Proposed</th><th>Ordered</th></tr></thead>
-      <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]}</th><td>{r.sold}</td><td>{r.proposed}</td><td>{r.order}</td></tr>)}</tbody></table> : <p>{empty}</p>}</section>;
+      <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]}</th><td>{r.sold}</td><td>{r.proposed}</td><td>{r.order}<small>{r.reason}</small></td></tr>)}</tbody></table> : <p>{empty}</p>}</section>;
 }
 export default function ModelRoom({settings}) {
   const [config,setConfig] = useState(null), [shop,setShop] = useState(settings.seller), [seed,setSeed] = useState(1);
@@ -39,11 +39,11 @@ export default function ModelRoom({settings}) {
     setStatus('Running');
     try {
       const world = makeWorld(seller.fixture,seed);
-      const baseline = await simulate(seller.fixture,world,policies.fixed);
+      const baseline = await simulate(seller.fixture,world,policies.fixed,undefined,settings);
       if(config.endpoint) {
         await simulate(seller.fixture,world,remotePolicy(config.endpoint,control.signal,settings),(day,index)=>{
           if (!control.signal.aborted) setProgress({day,baseline:baseline[index],index,total:world.length});
-        });
+        },settings);
       } else {
         for (const [index,day] of baseline.entries()) {
           if(control.signal.aborted) return;
