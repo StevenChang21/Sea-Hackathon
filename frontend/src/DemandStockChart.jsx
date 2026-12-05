@@ -1,8 +1,8 @@
 import React, {useState} from 'react';
 import './demandStock.css';
 
-export default function DemandStockChart({series, seller, step, seek, formatDate, policyLabel, comparison, primaryIsFixed=false}) {
-  const [product, setProduct] = useState(0);
+export default function DemandStockChart({series, seller, initialSku, step, seek, formatDate, policyLabel, comparison, primaryIsFixed=false}) {
+  const [product, setProduct] = useState(() => Math.max(0, seller.fixture.skus.findIndex(sku => sku.id === initialSku)));
   const [showComparison, setShowComparison] = useState(true);
   const rows = series.map(day => day.rows[product]);
   const row = rows[step];

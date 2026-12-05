@@ -46,7 +46,7 @@ function decide({date, stock, history, campaigns, inbound, replies}) {
 }
 
 export const jordanPolicy = {
-  label:'Jordan’s stock policy',
+  label:'Prediction Algorithm',
   timing:'opening',
   create:() => ({decide})
 };

@@ -14,7 +14,7 @@ How much do the replenishment rules cost when they manage the same Malaysian sho
 
 The numeric fixtures were committed at `3a0b2796ea2cb429a67275cdb2f2dfc747c511f3`. They define 187 trading days from 1 June through 4 December 2026 and five repeatable seeds. The comparison uses the registered 5/7/10-day lead times. The earlier one-day delivery concept and working-capital financing are outside this inventory experiment.
 
-Inventory opens with Jordan’s stock policy. The Demand and stock chart overlays its closing stock with the fixed reorder rule for the same product, seed and trading dates. Both runs use the saved seller limits. The fixed reorder rule reviews inventory after sales. Jordan’s policy reviews opening stock after receipts and estimates demand from earlier completed days.
+Inventory opens with the Prediction Algorithm. The Demand and stock chart overlays its closing stock with the fixed reorder rule for the same product, seed and trading dates. Both runs use the saved seller limits. The fixed reorder rule reviews inventory after sales. The Prediction Algorithm reviews opening stock after receipts and estimates demand from earlier completed days.
 
 ## Three seller scenarios
 

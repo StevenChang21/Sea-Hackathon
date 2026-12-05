@@ -54,7 +54,7 @@ function RecentMovements({days,index,seller,shop}) {
   return <section className="work-panel movements"><h2>Supplier activity</h2>
     {movements.length ? <ul>{movements.map(m=><li key={[m.date,m.sku,m.label].join('-')}>
       <span className="movement-icon" aria-hidden="true">{m.label==='Ordered'?'↗':'↙'}</span>
-      <div><a href={sellerLink('/inventory',shop,{sku:m.sku,detailDate:m.date,policy:'fixed'})}>{m.name}</a><small>{m.label} {m.quantity} units</small></div>
+      <div><a href={sellerLink('/inventory',shop,{sku:m.sku,detailDate:m.date})}>{m.name}</a><small>{m.label} {m.quantity} units</small></div>
       <time dateTime={m.date}>{dateLabel(m.date)}</time></li>)}</ul> : <p>No orders or deliveries recorded through {dateLabel(days[index].date)}.</p>}
   </section>;
 }
@@ -70,7 +70,7 @@ export function SellerHome({shop,settings,params}) {
   },[days,focusSku]);
   useEffect(()=>{
     let current = true;
-    simulate(seller.fixture,makeWorld(seller.fixture,1),policies.fixed,undefined,settings)
+    simulate(seller.fixture,makeWorld(seller.fixture,1),policies.jordan,undefined,settings)
       .then(result=>{if(current) setDays(result);})
       .catch(reason=>{if(current) setError(reason.message);});
     return ()=>{current=false;};
@@ -91,7 +91,7 @@ export function SellerHome({shop,settings,params}) {
   const dailySales = windowDays.map(item=>total(item.rows,'sold'));
   const peak = Math.max(1,...dailySales);
   const reviewCount = day?.rows.filter(needsReview).length || 0;
-  const inventoryUrl = day && sellerLink('/inventory',shop,{date:day.date,policy:'fixed'});
+  const inventoryUrl = day && sellerLink('/inventory',shop,{date:day.date});
   const rows = (day?.rows || []).map((row,i)=>({...row,name:seller.items[i]}))
     .filter(row=>!reviewOnly || needsReview(row)).sort((a,b)=>Number(needsReview(b))-Number(needsReview(a)) || a.remaining-b.remaining);
 
@@ -128,7 +128,7 @@ export function SellerHome({shop,settings,params}) {
         </section>
         <RecentMovements days={days} index={index} seller={seller} shop={shop}/>
       </div>
-      <div className="dash-footer"><span>Simulated shop data · Fixed reorder point · Seed 1</span><a href={sellerLink('/model',shop)}>Compare policies <Icon name="arrow"/></a></div>
+      <div className="dash-footer"><span>Simulated shop data · {policies.jordan.label} · Seed 1</span><a href={sellerLink('/model/sandbox',shop)}>Compare policies <Icon name="arrow"/></a></div>
     </>}
   </main>;
 }
