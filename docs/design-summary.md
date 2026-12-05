@@ -23,6 +23,10 @@ It owns one narrow decision, per SKU, on days when a decision exists:
 
 Pausing exists because ordering cannot help when the lead time exceeds the remaining runway. In that moment the seller has exactly two failures available — downtime (lost sales, no penalty) or oversell (cancelled orders, penalty points) — and the agent must choose.
 
+In the first simple scenario, the seller receives yesterday's restock before buyers arrive. After the day's sales, the simulator charges holding cost on the units left at close. The agent then reviews each SKU once, deciding whether to keep the listing open for future orders and how many units to restock for tomorrow.
+
+Person 2's estimator and policy calculate the quantity and apply the pause rules. Person 3's agent retrieves evidence, invokes the policy, and asks the seller when a missing fact could change the proposed action. For example, an unknown supplier cap matters for a proposed restock of 18 units. A proposed restock of zero needs no cap lookup or seller question. The agent uses the reply to finalize the decision and tracks the action through its outcome. In the simulator it executes within the seller's autonomy level and otherwise presents a proposal. A proposal, a placed restock, and a delivery are distinct events.
+
 ### Demand estimation and stock policy
 
 For each SKU, take the mean of reliable, fully available, non-campaign days in the trailing 14 calendar days. Include observed zeros on eligible days. Exclude paused, stocked-out, missing and unreliable days. Report the eligible day count and the observed minimum and maximum daily sales. One eligible day gives a point estimate only. Zero eligible days gives “insufficient evidence.” For a campaign date, accept a SKU-specific lift as an input. The deterministic arm learns it from usable observations. The context arm can supply it from a retrieved record. If lift is unknown, return the ordinary-day estimate and flag the unknown lift.
@@ -49,6 +53,12 @@ The simulator owns the seller-visible evidence and shared fixtures. It derives f
 
 ## 3. How the agent improves
 
+At close, read the day's observations, retrieve relevant Records, and reassess challenged beliefs before calculating the restock. Use the reassessed estimate in that same review and log the result even if the estimate stays the same. The AI proposes Records, revisions, and seller questions. Python checks that each cited observation belongs to the current Run and SKU and was visible by the review date. Person 2's policy calculates the order quantity. Python enforces the seller's authorization before submission and logs the outcome.
+
+If a proposed Record or revision fails its evidence check, discard the proposal and log the reason. Preserve the status of any existing Record. Continue the same review using verified observations and applicable Records. For example, a citation to SKU-B's sales cannot support a revision to SKU-A's demand pattern.
+
+If the seller cannot confirm a supplier limit, the agent keeps the limit unknown. When the seller has authorized autonomous ordering for that purchase, the agent submits the restock immediately within those permissions. Otherwise it leaves the restock as a proposal. Only the quantity the supplier accepts counts toward incoming stock.
+
 The agent writes **typed context records** for itself, during the run, from what it observes and what the seller answers. Each record carries a claim, its evidence window, a decision impact, a falsifier, a confidence and validity dates. Records can be superseded.
 
 This is the whole mechanism. The agent is not fine-tuned; it accumulates structured, auditable, transferable context.
@@ -61,7 +71,37 @@ Three record families carry the demo:
 | Campaign effect | "This shop's 11.11 lift was 11×, ±4" |
 | Seller constraint | "Supplier cap for SKU-C is 40 units per order" |
 
+After the MOQ test, try demand memory on one SKU on ordinary days before introducing campaigns. For example, SKU-A sells 4, 5, and 6 units on three fully available days. A fourth day in stockout all day leaves that day's demand unknown. A demand Record can cite the three dated observations and their availability, with a decision impact of informing the demand estimate for a later restock. Write a demand Record only when its evidence could change an identifiable future decision. The estimator owns the resulting estimate.
+
+If the listing stays available all day, observed sales give that day's demand in the simple scenario. If it sells its last unit, observed sales give a lower bound. If it is unavailable all day, demand is unknown. Preserve the SKU and source date for each observation so the estimator counts each SKU-day once when retrieved Records overlap with recent observations.
+
+Keep dated observations when revising a demand Record. The inference under review is whether those observations still represent ordinary-day demand for this SKU. In the first revision test, one comparable day that contradicts the expected range flags that inference for review. A second distinct comparable day that contradicts it in the same direction triggers reassessment by the estimator before the next restock decision. For an expected range of 4–7, selling out at 10 is evidence above the range, selling out at 5 is inconclusive, and selling 12 with stock remaining supplies a second observation above the range. Reassessment can supersede the inference while retaining all three observations.
+
+A supplier cap Record identifies the SKU, the seller reply that supports it, and when it applies. If the standing cap is 15 and the seller allows 25 today only, the exception expires at the end of today's ordering window and the cap returns to 15 tomorrow. If the seller raises the cap to 25 from today onward, the new Record supersedes the standing cap from today.
+
+Approval to buy 18 units today authorizes that purchase. A reusable supplier cap requires evidence of a maximum. To check that the agent applies a cap correctly, give it a seller-confirmed cap of 15 and later propose restocks of 10 and 18. With permission to execute, the expected orders are 10 and 15. Put the second review after the original reply leaves the recent episode log.
+
+Both arms receive the supplier's response to their own restock as structured data in the observation stream. For example, if the supplier rejects 8 units and discloses “Minimum 12 units for SKU-A”, the response includes `sku=A`, `reason=below_moq`, and `minimum=12`. The context arm can write a Record citing that response. Omit the minimum when the supplier does not disclose it. A rejection without a reason establishes only that the supplier accepted zero units on that attempt. An accepted order of 12 establishes that the supplier accepted 12 on that occasion. Neither outcome alone establishes the exact MOQ.
+
+Use local SQLite for the demo's Record store. Each evaluation Run starts with an empty set of learned Records, and Records persist across daily reviews within that Run. Store the supplier rule and its dated evidence in a Record. Store the quantity chosen, rationale, and outcome in the Episode log. At review time, retrieve rules for the exact supplier and SKU whose validity covers the review date, within the current Run. Use the current demand estimate and costs to choose today's quantity.
+
+If the supplier accepts 8 despite a recorded MOQ of 12, retain the acceptance as evidence and flag the rule as uncertain. Seek clarification at the next review where the disputed minimum affects the choice. An explicit new minimum with an effective date supersedes the old Record from that date.
+
+When a proposed restock is below the known MOQ, the policy compares ordering the minimum with skipping today's restock. It chooses by expected profit among options that meet the fulfilment guardrail. If a rejection reveals the MOQ before the ordering cutoff, either arm may run the policy again and submit one revised order during the same review, within the seller's authorization. A rejected attempt adds zero incoming units and incurs no fixed restock fee.
+
 ## 4. How improvement is measured
+
+### Seller outcome and supporting KPIs
+
+The primary objective is to **maximize simulated seller profit (RM)** over the scenario horizon while meeting the fulfilment guardrail. For the simple scenarios, sum fulfilled units × margin per unit across SKUs, then subtract holding costs incurred and one fixed fee per supplier-accepted restock. Unit margin already includes the cost of goods. Upfront payment affects cash when a restock is placed. Units still on hand at the end carry forward at cost and earn margin only when sold.
+
+| Supporting KPI | Measure per run |
+|---|---|
+| Stock decision cost (RM) | Report lost margin on unserved demand, holding costs, and restock fees separately and in total. Only the evaluator uses hidden demand to calculate lost margin. Lost margin explains forgone profit and is counted only in this diagnostic. |
+| Non-fulfilment rate (guardrail) | For each rolling seven-day window, divide affected buyer orders by total buyer orders. In a stock-only scenario, affected orders are accepted orders cancelled because the seller cannot fulfil them. Report the counts alongside the rate. The guardrail is below 10% in every window with orders. Report an empty window as N/A. |
+| Repeated seller questions (autonomy) | Count repeat requests for a previously supplied, still-valid fact. Report the count alongside the number of later stock reviews where that fact mattered. Asking for the fact the first time is expected. |
+
+### Comparing arms
 
 Four arms, identical model, tools, data and prompt — differing only in context:
 
@@ -72,10 +112,12 @@ Four arms, identical model, tools, data and prompt — differing only in context
 | **Deterministic** | No language model at all. Learned parameters only. |
 | **Oracle** | Knows true demand; same lead times and caps. The ceiling. |
 
-Headline number:
+For each matched scenario and seed, report each arm's profit and the difference in RM (context profit minus control profit). Report any guardrail breach alongside the result. When oracle profit exceeds control profit, also report the share of that gap recovered by the context arm. Otherwise report gap closed as N/A.
+
+For the demand-memory demo, replay one review with and without the retrieved demand Record, keeping all other inputs and the starting state identical. Show the evidence, demand estimate, and restock quantity for both decisions. The estimate can change while the MOQ leaves the order unchanged. Measure the profit difference over full matched Runs.
 
 ```
-gap closed = (control cost − context cost) ÷ (control cost − oracle cost)
+gap closed = (context profit − control profit) ÷ (oracle profit − control profit)
 ```
 
 The deterministic arm is the honesty check. If it matches or beats the context arm, the README says so.
@@ -125,7 +167,7 @@ Never in the stream: true demand, true stock, generator parameters.
 
 ### Evaluation
 
-`scenario_id`, `seed`, `arm`, `decision_points`, cost breakdown, 7-day rolling NFR, penalty points, listing downtime, gap closed, campaign-day error per campaign, questions asked, proposals above supplier cap, records created and superseded.
+`scenario_id`, `seed`, `arm`, `decision_points`, simulated seller profit, stock decision cost breakdown, 7-day rolling NFR and order counts, penalty points, listing downtime, gap closed, campaign-day error per campaign, questions asked, repeated seller questions and relevant later reviews, proposals above supplier cap, records created and superseded.
 
 ### Context assembly — pre-registered
 

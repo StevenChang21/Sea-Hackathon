@@ -53,6 +53,9 @@ Recalculate the published scores from the saved decisions and simulator outcomes
 One policy evaluated across every **Scenario** and **Seed**. Results are only ever compared between arms.
 _Avoid_: Variant, treatment, condition
 
+**Fixed reorder rule**:
+A policy that requests a fixed quantity when the units on hand plus the units already on order fall to or below a preset threshold.
+
 **Control arm**:
 The **Arm** that sees current state, constraints and its own **Episode log**, but no **Record**.
 _Avoid_: Baseline agent, cold agent, arm A

@@ -1,0 +1,113 @@
+{
+  "source": "openai_responses",
+  "matched_pair_commit": "cdeacbf52c179355a4fee93b6fb307dd69e84a4c",
+  "matched_pair": {
+    "source": "openai_responses",
+    "requested_model": "gpt-5-mini",
+    "arms": {
+      "control": {
+        "response_status": "completed",
+        "response_id": "resp_0628aff2e3355f68016b13a2b7b76087d09286f85af3e9801b",
+        "response_model": "gpt-5-mini-2025-08-07",
+        "api_usage": {
+          "input_tokens": 972,
+          "output_tokens": 188,
+          "total_tokens": 1160
+        },
+        "proposal": {
+          "records": [
+            {
+              "kind": "ordinary_demand",
+              "claim": {
+                "expected_range": [
+                  10,
+                  10
+                ]
+              },
+              "evidence": [
+                "32736b7d-a8ed-4822-9b80-635c6786929c/supplier/A/2026-12-02/sales"
+              ],
+              "confidence": "high",
+              "decision_impact": {
+                "decision": "ordinary_restock",
+                "sku": "A",
+                "closing_stock": 0,
+                "proposed_units": 10
+              },
+              "falsifier": "No later exact-day observations contradict this single-day exact sales observation."
+            }
+          ],
+          "cited_records": [
+            "32736b7d-a8ed-4822-9b80-635c6786929c/supplier/A/2026-12-02/sales"
+          ],
+          "question": null
+        },
+        "status": "failed",
+        "failure_hint": "The stock review discarded a proposal. The model cited a Record version not supplied for this review."
+      },
+      "context": {
+        "response_status": "completed",
+        "response_id": "resp_01d84985f103251a016b13a2f6d75087d081bf85e61d69d701",
+        "response_model": "gpt-5-mini-2025-08-07",
+        "api_usage": {
+          "input_tokens": 1288,
+          "output_tokens": 65,
+          "total_tokens": 1353
+        },
+        "proposal": {
+          "records": [],
+          "cited_records": [
+            "4b7fa9dc-0509-426f-a080-48af8c504f97/supplier/A/supplier_moq@1"
+          ],
+          "question": null
+        },
+        "status": "completed",
+        "simulated_seller_profit_rm": "40.00"
+      }
+    },
+    "status": "failed"
+  },
+  "earlier_incomplete_control": {
+    "response_status": "incomplete",
+    "response_id": "resp_0392aa7897964aef016b13a21903e087d0b16ea6fb4a7a8542",
+    "response_model": "gpt-5-mini-2025-08-07",
+    "api_usage": {
+      "input_tokens": 915,
+      "output_tokens": 1024,
+      "total_tokens": 1939
+    },
+    "status": "failed"
+  },
+  "tokens_for_matched_pair": {
+    "input_tokens": 2260,
+    "output_tokens": 253,
+    "total_tokens": 2513
+  },
+  "tokens_including_incomplete_control": {
+    "input_tokens": 3175,
+    "output_tokens": 1277,
+    "total_tokens": 4452
+  },
+  "offline_fixture_replay_of_paid_proposals": {
+    "control": {
+      "proposal_accepted": false,
+      "discarded": [
+        "The model cited a Record version not supplied for this review."
+      ],
+      "units_sold": 10,
+      "unit_margin_rm": "4.00",
+      "holding_cost_rm": "0.00",
+      "restock_fee_rm": "0",
+      "simulated_seller_profit_rm": "40.00"
+    },
+    "context": {
+      "proposal_accepted": true,
+      "discarded": [],
+      "units_sold": 10,
+      "unit_margin_rm": "4.00",
+      "holding_cost_rm": "0.00",
+      "restock_fee_rm": "0",
+      "simulated_seller_profit_rm": "40.00"
+    }
+  }
+}

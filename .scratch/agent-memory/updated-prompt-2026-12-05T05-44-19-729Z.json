@@ -1,0 +1,43 @@
+{
+  "source": "openai_responses",
+  "requested_model": "gpt-5-mini",
+  "arms": {
+    "control": {
+      "response_status": "completed",
+      "response_id": "resp_0d4af1a37c7a6e1b016b13a4b5c0ac87d0861be672048f99c8",
+      "response_model": "gpt-5-mini-2025-08-07",
+      "api_usage": {
+        "input_tokens": 1047,
+        "output_tokens": 33,
+        "total_tokens": 1080
+      },
+      "proposal": {
+        "records": [],
+        "cited_records": [],
+        "question": null
+      },
+      "simulated_seller_profit_rm": "40.00",
+      "status": "completed",
+      "proposal_status": "accepted"
+    },
+    "context": {
+      "response_status": "completed",
+      "response_id": "resp_0ac391638df1e6ae016b13a4b7798c87d09b5eab8ab97feeb6",
+      "response_model": "gpt-5-mini-2025-08-07",
+      "api_usage": {
+        "input_tokens": 1368,
+        "output_tokens": 33,
+        "total_tokens": 1401
+      },
+      "proposal": {
+        "records": [],
+        "cited_records": [],
+        "question": null
+      },
+      "simulated_seller_profit_rm": "40.00",
+      "status": "completed",
+      "proposal_status": "accepted"
+    }
+  },
+  "status": "completed"
+}
