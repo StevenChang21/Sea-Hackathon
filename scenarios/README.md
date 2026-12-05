@@ -4,6 +4,34 @@ Pre-registered. Commit these files **before any evaluation code exists**, and ci
 
 This file supersedes the variable list in [design-summary.md](../docs/design-summary.md) §5, which was the full design. Stage 1 is deliberately smaller.
 
+## Working assumptions for the agent demo
+
+These assumptions apply to every SKU and are known to both the control and context arms from the start.
+
+| Aspect | Fixed assumption |
+|---|---|
+| Goods | The seller buys finished goods ready for resale. |
+| Supplier location | The supplier is in Malaysia. |
+| Payment | The seller pays the supplier in full when placing a restock, before delivery. |
+| Funding | The seller uses its own cash and has enough to fund any restock within the supplier cap. |
+| Supplier-to-seller lead time | A restock placed on day D reaches the seller and becomes sellable before buyers can order on day D+1. |
+
+The supplier cap itself is SKU-specific. The agent learns it by asking the seller.
+
+The committed scenario files and SKU table below still describe the original 5-, 7-, and 10-day lead times. A run using those files evaluates the original timing. In S3, the horizon ends on 4 December, so the 12 December decision is a planning example unless the scenario is extended.
+
+### Campaign orders awaiting shipment
+
+These planning examples use the one-day inbound lead time. For each accepted order, use its Ship By deadline. Assuming a blanket two- or three-day grace period for 11.11 or 12.12 could leave an order open but already late. [Shopee Malaysia shipping guidance](https://help.shopee.com.my/portal/4/article/78776) · [Shopee Malaysia cancellation guidance](https://help.shopee.com.my/portal/4/article/78733)
+
+| Situation | How the agent should interpret it |
+|---|---|
+| On 11 November the listing shows zero all day. | Buyers cannot place new orders. Zero observed sales leave demand unknown. Any orders accepted earlier still need to be fulfilled. |
+| A buyer orders on 12 December. One unit is due from the supplier on 13 December morning, ahead of a courier pickup within the order’s Ship By deadline. | Reserve that unit for the accepted order. If the seller hands it over at that pickup, shipment is on time even if the buyer receives it two or three days after purchase. |
+| The same unit arrives after the last pickup that meets the deadline. | Flag the order as at risk of late shipment. Record a cancellation only when the seller or marketplace actually cancels it. |
+
+Before offering more units, reserve stock for accepted orders first. Count incoming units toward an order only when there is time to receive, pack and hand them to the courier by its deadline.
+
 ## Stage-1 variable set
 
 ### World — hidden from the agent

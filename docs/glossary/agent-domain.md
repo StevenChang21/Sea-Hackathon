@@ -61,11 +61,11 @@ _Avoid_: Delist, deactivate, hide
 ## Supply
 
 **Lead time**:
-The fixed number of days between placing a **Restock** and the units becoming sellable.
+The number of days from the seller placing a **Restock** with the supplier until the seller receives the units and can sell them.
 _Avoid_: Delivery time, turnaround, shipping time
 
 **Supplier cap**:
-The maximum units a supplier will accept in one **Restock** for a SKU.
+The maximum number of units of one SKU that the seller can order from the supplier in a single **Restock**.
 _Avoid_: Order limit, MOQ, capacity
 
 **Restock**:
@@ -77,6 +77,14 @@ Units held above expected **Demand** over the **Lead time**, to absorb variance.
 _Avoid_: Buffer, reserve, cushion
 
 ## Marketplace rules
+
+**Ship By deadline**:
+The latest time the seller must hand an accepted order to the courier for shipment to count as on time. The buyer may receive the parcel later.
+_Avoid_: Delivery deadline
+
+**Automatic cancellation**:
+The marketplace closing an order because a required fulfilment step was missed by its cutoff. An order can remain open after its **Ship By deadline**.
+_Avoid_: Late shipment
 
 **Non-fulfilment rate**:
 The share of orders in the last seven days cancelled by the seller, cancelled by the system, or returned or refunded for seller fault. Written NFR in Shopee's own documentation.

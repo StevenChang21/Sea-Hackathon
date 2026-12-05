@@ -23,6 +23,8 @@ It owns one narrow decision, per SKU, on days when a decision exists:
 
 Pausing exists because ordering cannot help when the lead time exceeds the remaining runway. In that moment the seller has exactly two failures available — downtime (lost sales, no penalty) or oversell (cancelled orders, penalty points) — and the agent must choose.
 
+Each stock review decides whether to keep selling today and how many units to order for the next delivery. Person 2's estimator and policy calculate the quantity and apply the pause rules. Person 3's agent retrieves evidence, asks the seller when a missing constraint could change the decision, invokes the policy, and tracks the action through its outcome. In the simulator it executes within the seller's autonomy level and otherwise presents a proposal. A proposal, a placed restock, and a delivery are distinct events.
+
 ### Demand estimation and stock policy
 
 For each SKU, take the mean of reliable, fully available, non-campaign days in the trailing 14 calendar days. Include observed zeros on eligible days. Exclude paused, stocked-out, missing and unreliable days. Report the eligible day count and the observed minimum and maximum daily sales. One eligible day gives a point estimate only. Zero eligible days gives “insufficient evidence.” For a campaign date, accept a SKU-specific lift as an input. The deterministic arm learns it from usable observations. The context arm can supply it from a retrieved record. If lift is unknown, return the ordinary-day estimate and flag the unknown lift.
@@ -61,6 +63,18 @@ Three record families carry the demo:
 
 ## 4. How improvement is measured
 
+### Seller outcome and supporting KPIs
+
+The primary objective is to **maximize simulated seller profit (RM)** over the scenario horizon while meeting the fulfilment guardrail. For the simple scenarios, sum fulfilled units × margin per unit across SKUs, then subtract holding costs incurred and fixed fees for restocks placed. Unit margin already includes the cost of goods. Upfront payment affects cash when a restock is placed. Units still on hand at the end carry forward at cost and earn margin only when sold.
+
+| Supporting KPI | Measure per run |
+|---|---|
+| Stock decision cost (RM) | Report lost margin on unserved demand, holding costs, and restock fees separately and in total. Only the evaluator uses hidden demand to calculate lost margin. Lost margin explains forgone profit and is counted only in this diagnostic. |
+| Non-fulfilment rate (guardrail) | For each rolling seven-day window, divide affected buyer orders by total buyer orders. In a stock-only scenario, affected orders are accepted orders cancelled because the seller cannot fulfil them. Report the counts alongside the rate. The guardrail is below 10% in every window with orders. Report an empty window as N/A. |
+| Repeated seller questions (autonomy) | Count repeat requests for a previously supplied, still-valid fact. Report the count alongside the number of later stock reviews where that fact mattered. Asking for the fact the first time is expected. |
+
+### Comparing arms
+
 Four arms, identical model, tools, data and prompt — differing only in context:
 
 | Arm | Sees |
@@ -70,10 +84,10 @@ Four arms, identical model, tools, data and prompt — differing only in context
 | **Deterministic** | No language model at all. Learned parameters only. |
 | **Oracle** | Knows true demand; same lead times and caps. The ceiling. |
 
-Headline number:
+For each matched scenario and seed, report each arm's profit and the difference in RM (context profit minus control profit). Report any guardrail breach alongside the result. When oracle profit exceeds control profit, also report the share of that gap recovered by the context arm. Otherwise report gap closed as N/A.
 
 ```
-gap closed = (control cost − context cost) ÷ (control cost − oracle cost)
+gap closed = (context profit − control profit) ÷ (oracle profit − control profit)
 ```
 
 The deterministic arm is the honesty check. If it matches or beats the context arm, the README says so.
@@ -123,7 +137,7 @@ Never in the stream: true demand, true stock, generator parameters.
 
 ### Evaluation
 
-`scenario_id`, `seed`, `arm`, `decision_points`, cost breakdown, 7-day rolling NFR, penalty points, listing downtime, gap closed, campaign-day error per campaign, questions asked, proposals above supplier cap, records created and superseded.
+`scenario_id`, `seed`, `arm`, `decision_points`, simulated seller profit, stock decision cost breakdown, 7-day rolling NFR and order counts, penalty points, listing downtime, gap closed, campaign-day error per campaign, questions asked, repeated seller questions and relevant later reviews, proposals above supplier cap, records created and superseded.
 
 ### Context assembly — pre-registered
 
