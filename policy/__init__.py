@@ -11,7 +11,7 @@ from estimator import SalesDay, estimate, learn_campaign_lift
 
 @dataclass(frozen=True)
 class StockState:
-    """Opening listing stock includes receipts already posted today.
+    """Listing stock at review time includes receipts already posted today.
 
     confirmed_inbound contains outstanding (arrival day, units) pairs only.
     stock_cancellation means an unresolved seller-visible stock-related cancellation.
@@ -42,13 +42,19 @@ def decide(
     campaigns: Collection[date],
     stock: StockState,
     seller_replies: Mapping[str, int | None],
+    *,
+    at_close: bool = False,
 ) -> Decision:
     """Use one SKU's observed history and disclosed replies. None is an explicit unknown.
 
     A confirmed arrival on decision day is scheduled for opening. A missed
     delivery must be removed from outstanding confirmations by the simulator.
+    At close, today's sales are complete and the first projected sales are
+    tomorrow's. Ordering lead time is still measured from today's date.
     pauseListing is the desired listing pause state.
     """
+    start_offset = 1 if at_close else 0
+    first_selling_day = day + timedelta(days=start_offset)
     inbound = Counter()
     for arrival, units in stock.confirmed_inbound:
         inbound[arrival] += units
@@ -57,7 +63,7 @@ def decide(
         pause = not stock.sellable_stock_confirmed
     else:
         pause = (stock.listing_stock > 0 and stock.stock_cancellation
-                 and not stock.sellable_stock_confirmed and inbound[day] == 0)
+                 and not stock.sellable_stock_confirmed and inbound[first_selling_day] == 0)
 
     lead = seller_replies.get("lead_time")
     question = next((key for key in ("lead_time", "supplier_cap") if key not in seller_replies), None)
@@ -66,15 +72,15 @@ def decide(
     if question:
         return Decision(0, pause, question, "awaiting supplier cap")
     cap = seller_replies["supplier_cap"]
-    demand = estimate(history, day, campaigns)
+    demand = estimate(history, first_selling_day, campaigns)
     if demand.daily_mean is None:
         return Decision(0, pause, None, "insufficient demand evidence", unchecked_cap=cap is None)
 
-    lift = learn_campaign_lift(history, day, campaigns)
+    lift = learn_campaign_lift(history, first_selling_day, campaigns)
     projected = stock.listing_stock
     needed = 0
     unknown_lift = False
-    for offset in range(2 * lead):
+    for offset in range(start_offset, 2 * lead):
         selling_day = day + timedelta(days=offset)
         campaign = selling_day in campaigns
         unknown_lift |= campaign and lift is None
