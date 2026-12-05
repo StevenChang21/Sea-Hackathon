@@ -4,6 +4,8 @@ import subprocess
 import sys
 import unittest
 from datetime import date, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from pydantic import ValidationError
 
@@ -11,6 +13,19 @@ from backend.comparison import CAMPAIGN, ROOT, SAMPLE, ModelInput, compare, read
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_single_seed_collection_through_cli(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "s3.json.gz"
+            subprocess.run([sys.executable, "-m", "backend.collect_runs", "--fixture",
+                            "--scenario", CAMPAIGN, "--seed", "1", "--output", str(path)],
+                           cwd=ROOT, check=True, capture_output=True)
+            suite = read_suite(path)
+        self.assertEqual(len(suite.runs), 4)
+        self.assertEqual({(r.scenario_id, r.seed, r.arm) for r in suite.runs},
+                         {(CAMPAIGN, 1, arm) for arm in ("control", "context", "deterministic", "oracle")})
+        report = compare(suite)
+        self.assertEqual(len(report["replay"]["seeds"][1]["decisions"]), 4)
+
     @classmethod
     def setUpClass(cls):
         cls.suite = read_suite(SAMPLE)

@@ -62,6 +62,13 @@ To collect **fresh runs**, supply the simulator owner's Python callable through 
 python -m backend.collect_runs --runner your_module:run_arm --output my-runs.json.gz
 ```
 
+For the first four-arm run, add `--scenario S3-campaign-transfer --seed 1` to that command. Only those four runs are collected. Omit both flags for the full 60-run suite. To rehearse this path offline and inspect the 2 December SKU C replay:
+
+```sh
+python -m backend.collect_runs --fixture --scenario S3-campaign-transfer --seed 1 --output s3-seed-1-fixture.json.gz
+python -m backend.reproduce --bundle s3-seed-1-fixture.json.gz --json
+```
+
 To exercise the same collector now with synthetic outcomes, use `python -m backend.collect_runs --fixture --output scratch-fixture.json.gz`. Always choose a new output filename. Both compressed and plain JSON are supported.
 
 ### Oracle arm

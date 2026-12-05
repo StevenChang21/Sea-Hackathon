@@ -213,5 +213,8 @@ class MemoryOutcomeCommandTests(unittest.TestCase):
             subprocess.run([sys.executable, "-m", "backend.memory_outcomes", "compare", "--scenario", "all",
                             "--output", str(compressed)], capture_output=True, check=True)
             self.assertEqual(gzip.decompress(compressed.read_bytes()), output.read_bytes())
+            saved = Path(__file__).resolve().parents[1] / "runs/simple-memory-runs.json.gz"
+            self.assertTrue(gzip.decompress(saved.read_bytes()) == output.read_bytes(),
+                            "Regenerate the saved offline evidence after policy changes.")
             for pair in evidence["pairs"]:
                 self.assertEqual(pair["runs"]["control"]["world_id"], pair["runs"]["context"]["world_id"])
