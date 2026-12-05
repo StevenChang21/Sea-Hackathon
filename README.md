@@ -1,5 +1,19 @@
 # SEA Hackathon
 
+## Next-day delivery demo
+
+From the repository root with the backend environment active, open the measured scoreboard:
+
+```sh
+python -m backend.reproduce --bundle runs/next-day-baselines.json.gz
+```
+
+This bundle contains 30 baseline runs across S1, S3 and S5. Every SKU has a known one-day lead time. The deterministic policy asks for the SKU's supplier cap and receives the answer at the next review. Both arms share the same seeded demand and default simulator order limits. The scenarios end on 4 December. In S3 seed 1, both arms ordered zero units of SKU C on 2 December. The deterministic cost was RM31,950.35, including RM30,136 in lost margin. The oracle cost was RM1,914.25. Customer-order counts and exact downtime minutes are pending.
+
+To regenerate the bundle, fetch Evan's simulator branch if needed (`git fetch origin "part-1-(Evan)"`), then run `python -m backend.next_day_baselines --output next-day-new.json.gz`. This uses simulator commit `5dc8dbc3e1eb7147c0b9e5ba5373b43bb3e3941b`, checks each opening receipt against the previous day's accepted order, and verifies costs against the simulator. Each decision records the accepted quantity and the units received at opening. The original scenario JSON files supply demand and cost parameters.
+
+For the full four-arm handoff, add `--delivery-timing next-day` to `backend.collect_runs --runner` below. The runner receives a scenario with the one-day lead time, must disclose that timing to both model arms, and must return `delivery_timing: "next-day"` on each run. The comparison checks this field before pairing runs. Older bundles default to registered timing.
+
 ## Reproduce the four-arm comparison
 
 Activate the Python environment and install the backend and locked frontend dependencies once using the setup below. From the repository root, run:
@@ -16,7 +30,7 @@ The S3 fixture gives RM500 control, RM440 context and RM400 oracle across four e
 
 ### Saved runs and fresh runs
 
-To inspect **all 30 measured baseline runs** across S1, S3 and S5, use the saved suite:
+To inspect the **30 original baseline runs with 5/7/10-day delivery** across S1, S3 and S5, use the saved suite:
 
 ```sh
 python -m backend.reproduce --bundle runs/registered-baselines.json.gz
@@ -24,7 +38,7 @@ python -m backend.reproduce --bundle runs/registered-baselines.json.gz
 
 Each of the five seeds per scenario includes deterministic and oracle decisions on the same generated world. The suite uses simulator revision `eed8877123e454c87418684a1197a5d49c072d52` and its default order settings. Each day the deterministic arm uses opening stock and prior completed sales. A scripted seller reply becomes available at the next daily review for that SKU. Each run carries the SHA-256 hash of its world for matching future arms. Fulfilment counts and exact downtime minutes are unavailable throughout the suite.
 
-To open the measured **S3, seed 1 baseline demo** from the repository root, run:
+To open the original **S3, seed 1 baseline demo with 5/7/10-day delivery**, run:
 
 ```sh
 python -m backend.reproduce --bundle runs/S3-seed-1-comparison.json.gz

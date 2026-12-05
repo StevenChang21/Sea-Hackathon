@@ -39,7 +39,8 @@ export default function Comparison() {
   return <main className="evaluation campaign-replay comparison">
     <header className="score-header"><div><h1>Stock decision comparison</h1>
       <p>{data.source === "fixture" ? "Test fixture · Synthetic outcomes for checking the scorer." : "Saved simulation outcomes"}
-        {" · Scenario revision "}<code>{data.scenario_revision.slice(0, 7)}</code></p></div>
+        {" · "}{data.delivery_timing === "next-day" ? "Next-day delivery for all SKUs" : "Registered delivery (5/7/10 days)"}
+        {" · Base scenario "}<code>{data.scenario_revision.slice(0, 7)}</code></p></div>
       <div className="score-actions"><label htmlFor="comparison-scenario">Scenario</label>
       <select id="comparison-scenario" value={scenario} onChange={e => setScenario(e.target.value)}>
         {data.scenarios.map(item => <option key={item.id} value={item.id}>{names[item.id]}</option>)}
