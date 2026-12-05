@@ -10,7 +10,7 @@ import './replay.css';
 import DemandStockChart from './DemandStockChart';
 import QuickGuide from './QuickGuide';
 const explanations = {
-  jordan: 'At the start of each day, Jordan’s rule checks recent sales, upcoming campaigns and deliveries already on the way. Once it knows the delivery time and supplier cap, it asks for enough stock to cover the projected shortage.',
+  jordan: 'At the start of each day, the algorithm checks recent sales, upcoming campaigns and deliveries already on the way. Once it knows the delivery time and supplier cap, it asks for enough stock to cover the projected shortage.',
   fixed: 'Add remaining listing stock to units already on order. At 10 units or fewer, request 25. Above 10, order zero. For example, 4 remaining + 6 incoming triggers an order; 4 + 7 does not.',
   average: 'Average up to seven days of observed sales, including zero-sales days. Target enough units for the delivery lead time plus three days, then order the gap after counting remaining and incoming units.',
   smooth: 'Weight the latest observed sales at 30% and the previous estimate at 70%, starting at three units per day. Order enough to cover the lead time plus three days and a safety buffer, after counting remaining and incoming units.'
@@ -131,7 +131,7 @@ export default function Stockroom({settings, shop=settings.seller, initialDate, 
     ].map(([label,value,note])=><div key={label}><dt>{label}</dt><dd>{value}</dd><small>{note}</small></div>)}</dl>}
     {error && <p role="alert">{error}</p>}{!day && !error && <p role="status">Preparing replay…</p>}
     {day && <>
-    <DemandStockChart series={series} seller={seller} step={step} seek={seek} formatDate={dateLabel}
+    <DemandStockChart key={selectedSku} series={series} seller={seller} initialSku={selectedSku} step={step} seek={seek} formatDate={dateLabel}
       policyLabel={policies[key].label} primaryIsFixed={key==='fixed'}
       comparison={comparisonKey && {label:policies[comparisonKey].label, series:runs[comparisonKey]}}/>
     <div className="analytics-grid"><section className="panel"><div className="heading"><div><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
