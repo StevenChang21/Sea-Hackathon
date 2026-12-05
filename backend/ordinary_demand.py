@@ -19,7 +19,15 @@ Identify a decision the evidence could change after recent exact days expire:
 "closing_stock":0,"proposed_units":<mean exact units rounded up>}.
 Here proposed_units is the initial policy proposal before supplier limits.
 Include nonempty "confidence" and "falsifier". Cite applicable ordinary_demand
-Record refs in "cited_records". Do not replace an existing demand Record here."""
+Record refs in "cited_records". Only propose an initial claim when none applies.
+During "demand_revision", when today's exact sales are outside an existing range or a sellout exceeds its
+upper limit, propose {"kind":"ordinary_demand_revision","action":"flag",
+"supersedes":"<applicable Record ref>","evidence":["<today's sales id>"]}.
+An unknown day or a sellout at or below the upper limit is inconclusive.
+Look for a distinct earlier observation on the same side in pending_contradictions
+or in Episodes after last_assessed_on (written_on for the initial claim). If found,
+use action "reassess" and cite the earliest matching ID followed by today's.
+Use only these four fields. Python recalculates the estimate from dated sales."""
 
 
 def ordinary_demand_inputs(day: date, observation: dict, episodes: list, records: list):
@@ -33,7 +41,10 @@ def ordinary_demand_inputs(day: date, observation: dict, episodes: list, records
         if row["day"] >= first_day:
             rows[row["day"]] = row
     rows[observation["day"]] = observation
-    evidence = [rows[d] for d in sorted(rows)]
+    # Superseded observations remain historical facts but stop representing the current pattern.
+    since = max((r.get("estimate_since", "") for r in records if r["kind"] == "ordinary_demand"),
+                default="")
+    evidence = [rows[d] for d in sorted(rows) if d >= since]
     history = [SalesDay(date.fromisoformat(row["day"]), row["units_sold"], row["available_all_day"])
                for row in evidence]
     result = estimate(history, day + timedelta(days=1), (),
@@ -60,11 +71,67 @@ def propose_demand(context: dict) -> dict | None:
             "falsifier": "Comparable ordinary days consistently fall outside the expected range."}
 
 
-def validate_demand(proposal: dict, context: dict) -> dict:
-    """Resolve opaque citations against what the model saw, then reconstruct supported facts."""
-    for field, label in (("sku", "SKU"), ("run_id", "Run"), ("supplier_id", "supplier")):
-        if field in proposal and proposal[field] != context[field]:
-            raise ValueError(f"Ordinary demand proposal belongs to another {label}.")
+def contradiction(observation: dict, bounds: list[int]) -> str | None:
+    units = observation["units_sold"]
+    if observation["demand_type"] != "unknown" and units > bounds[1]:
+        return "above"
+    if observation["demand_type"] == "exact" and units < bounds[0]:
+        return "below"
+    return None
+
+
+def propose_revision(record: dict, context: dict) -> dict | None:
+    today = context["observation"]
+    bounds = record["claim"]["expected_range"]
+    direction = contradiction(today, bounds)
+    if today["day"] <= record["written_on"] or direction is None:
+        return None
+    since = record.get("last_assessed_on", record["written_on"])
+    candidates = [row for row in record["evidence"] if row["id"] in record.get("pending_contradictions", [])]
+    candidates.extend(ep["observation"] for ep in context["episodes"] if ep["observation"]["day"] > since)
+    prior = min((row for row in candidates if row["day"] < today["day"] and contradiction(row, bounds) == direction),
+                key=lambda row: row["day"], default=None)
+    return {"kind": "ordinary_demand_revision", "supersedes": record["ref"],
+            "action": "reassess" if prior else "flag",
+            "evidence": [prior["id"], today["id"]] if prior else [today["id"]]}
+
+
+def validate_revision(proposal: dict, context: dict) -> dict:
+    record = next((r for r in context["records"] if r["kind"] == "ordinary_demand"), None)
+    if record is None or proposal.get("supersedes") != record["ref"]:
+        raise ValueError("Ordinary demand revision must cite the applicable Record version.")
+    triggers = resolve_evidence(proposal, context)
+    today = context["observation"]
+    if proposal != propose_revision(record, context):
+        raise ValueError("Ordinary demand revision lacks a matching action and dated contradictions.")
+    revised = {**record, "supersedes": record["ref"], "valid_from": today["day"],
+               "evidence": [*record["evidence"], today]}
+    if proposal["action"] == "flag":
+        return {**revised, "status": "flagged",
+                "last_assessed_on": record.get("last_assessed_on", record["written_on"]),
+                "pending_contradictions": [*record.get("pending_contradictions", []), today["id"]]}
+
+    rows = {row["day"]: row for row in record["evidence"]} | triggers
+    revised.update(last_assessed_on=today["day"], evidence=[rows[d] for d in sorted(rows)])
+    if all(row["demand_type"] == "lower_bound" for row in triggers.values()):
+        # The estimate still lacks a new exact observation. Stay flagged for the next one.
+        pending = [ref for ref in record.get("pending_contradictions", []) if ref not in proposal["evidence"]]
+        return {**revised, "status": "flagged", "pending_contradictions": [*pending, today["id"]]}
+
+    since = min(triggers)
+    for episode in context["episodes"]:
+        row = episode["observation"]
+        if row["day"] >= since:
+            rows[row["day"]] = row
+    revised["evidence"] = [rows[d] for d in sorted(rows)]
+    exact = [row["units_sold"] for d, row in rows.items() if d >= since and row["demand_type"] == "exact"]
+    revised.update(status="active", pending_contradictions=[], estimate_since=since,
+                   claim={"expected_range": [min(exact), max(exact)]},
+                   decision_impact=demand_impact(context["sku"], exact))
+    return revised
+
+
+def resolve_evidence(proposal: dict, context: dict) -> dict:
     sources = {row["id"]: row for r in context["records"] if r["kind"] == "ordinary_demand"
                for row in r["evidence"]}
     for row in [ep["observation"] for ep in context["episodes"]] + [context["observation"]]:
@@ -86,6 +153,15 @@ def validate_demand(proposal: dict, context: dict) -> dict:
             raise ValueError("Ordinary demand citation was not visible in this review.")
         row = sources[ref]
         evidence[row["day"]] = row
+    return evidence
+
+
+def validate_demand(proposal: dict, context: dict) -> dict:
+    """Resolve opaque citations against what the model saw, then reconstruct supported facts."""
+    for field, label in (("sku", "SKU"), ("run_id", "Run"), ("supplier_id", "supplier")):
+        if field in proposal and proposal[field] != context[field]:
+            raise ValueError(f"Ordinary demand proposal belongs to another {label}.")
+    evidence = resolve_evidence(proposal, context)
     exact = [row["units_sold"] for row in evidence.values() if row["available_all_day"]]
     bounds = proposal.get("claim")
     if (not exact or bounds != {"expected_range": [min(exact), max(exact)]}
@@ -107,13 +183,18 @@ def validate_demand(proposal: dict, context: dict) -> dict:
 
 def demand_records_from_review(output: dict, context: dict, discarded: list[str]) -> list[dict]:
     pending = []
+    revising = context["phase"] == "demand_revision"
+    expected_kind = "ordinary_demand_revision" if revising else "ordinary_demand"
     for proposal in output.get("records", []):
-        if not isinstance(proposal, dict) or proposal.get("kind") != "ordinary_demand":
+        kind = proposal.get("kind") if isinstance(proposal, dict) else None
+        if kind != expected_kind:
+            if revising or kind == "ordinary_demand_revision":
+                discarded.append("Unexpected proposal for the ordinary demand revision phase.")
             continue
         try:
             if pending:
                 raise ValueError("An ordinary demand Record is already pending at this close.")
-            pending.append(validate_demand(proposal, context))
+            pending.append(validate_revision(proposal, context) if revising else validate_demand(proposal, context))
         except ValueError as exc:
             discarded.append(str(exc))
     return pending

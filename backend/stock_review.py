@@ -9,7 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
-from backend.ordinary_demand import demand_records_from_review, ordinary_demand_inputs
+from backend.ordinary_demand import demand_records_from_review, ordinary_demand_inputs, propose_revision
 from backend.review_model import (REVIEW_PROMPT, ReviewModel, disclosed_minimum, propose_review,
                                   validated_moq_record)
 from backend.review_records import RecordStore, scoped_id
@@ -68,6 +68,7 @@ class ClosingReview:
     seller_questions: tuple[dict, ...] = ()
     seller_answers: tuple[dict, ...] = ()
     seller_relevance: tuple[dict, ...] = ()
+    demand_reassessment: dict | None = None
 
 
 class StockReviewSimulator:
@@ -128,19 +129,34 @@ class StockReviewSimulator:
                    "stock_cancellation": stock_cancellation, "available_all_day": available}
         recent = self._episodes[-self.history_days:] if self.history_days else []
         records = self.store.applicable(self.run_id, self.supplier_id, self.sku, self.day) if self.store else []
-        evidence, history, demand_estimate = ordinary_demand_inputs(self.day, visible, recent, records)
+        context = {"phase": "review", "run_id": self.run_id, "supplier_id": self.supplier_id,
+                   "sku": self.sku, "day": day, "observation": visible, "episodes": recent,
+                   "records": records,
+                   "authorized_units": self.authorized_units, "unit_margin": str(self.unit_margin),
+                   "holding_cost_per_unit_day": str(self.holding_cost_per_unit_day),
+                   "order_fixed_cost": str(self.order_fixed_cost)}
+        discarded, questions, answers = [], [], []
+        pending = []
+        reassessment = None
+        demand_record = next((r for r in records if r["kind"] == "ordinary_demand"), None)
+        candidate = propose_revision(demand_record, context) if demand_record else None
+        revision_citations = []
+        if candidate:
+            revision_context = {**context, "phase": "demand_revision"}
+            output = self._model_output(revision_context, discarded)
+            revision_citations = output.get("cited_records", [])
+            pending = demand_records_from_review(output, revision_context, discarded)
+            if pending:
+                reassessment = candidate
+                revision_citations = [*revision_citations, candidate["supersedes"]]
+                context["demand_revision"] = reassessment
+        evidence, history, demand_estimate = ordinary_demand_inputs(self.day, visible, recent, pending or records)
         decision = decide(self.day, history, (), stock, {"lead_time": 1, "supplier_cap": None},
                           at_close=True, demand_estimate=demand_estimate)
         economics = dict(expected_demand=demand_estimate.daily_mean, closing_stock=closing_stock,
                          unit_margin=self.unit_margin, holding_cost=self.holding_cost_per_unit_day,
                          order_fee=self.order_fixed_cost)
-        context = {"phase": "review", "run_id": self.run_id, "supplier_id": self.supplier_id,
-                   "sku": self.sku, "day": day, "observation": visible, "episodes": recent,
-                   "records": records, "policy_proposal": asdict(decision),
-                   "authorized_units": self.authorized_units, "unit_margin": str(self.unit_margin),
-                   "holding_cost_per_unit_day": str(self.holding_cost_per_unit_day),
-                   "order_fixed_cost": str(self.order_fixed_cost)}
-        discarded, questions, answers = [], [], []
+        context["policy_proposal"] = asdict(decision)
         context["review_supplier_cap"] = self.review_supplier_cap
         if seller_notice is not None:
             answers.append(seller_event(context, seller_notice))
@@ -163,9 +179,11 @@ class StockReviewSimulator:
                 answers.append(seller_event(context, answer or SellerAnswer("unknown"), question=kind))
             else:
                 discarded.append("Seller question could not change the action.")
-        cited = [r["ref"] for r in records if r["ref"] in output.get("cited_records", [])]
+        citations = [*revision_citations, *output.get("cited_records", [])]
+        cited = [r["ref"] for r in records if r["ref"] in citations]
         disclosure, _ = known_minimum(context, answers)
-        pending = demand_records_from_review(output, context, discarded) if self.store else []
+        if self.store:
+            pending.extend(demand_records_from_review(output, context, discarded))
         attempts, responses = [], []
         cap = applicable_cap(context, answers)
         decision = supplier_order(decision, moq_units(disclosure), cap, economics)
@@ -224,7 +242,7 @@ class StockReviewSimulator:
                                decision, submitted, accepted, fee, tuple(attempts), visible,
                                tuple(records), tuple(cited), tuple(written), tuple(discarded),
                                demand_estimate, tuple(evidence),
-                               tuple(questions), tuple(answers), tuple(relevance))
+                               tuple(questions), tuple(answers), tuple(relevance), reassessment)
         self._episodes = [*recent, {"observation": visible, "decision": asdict(decision),
                                     "supplier_responses": responses, "seller_questions": questions,
                                     "seller_answers": answers, "restock_fee": str(fee)}]

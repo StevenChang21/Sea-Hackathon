@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from backend.ordinary_demand import DEMAND_PROMPT, propose_demand
+from backend.ordinary_demand import DEMAND_PROMPT, propose_demand, propose_revision
 from backend.seller_review import challenge_proposal, disclosed_minimum, seller_proposal
 
 
@@ -39,6 +39,12 @@ def propose_review(prompt: str, context: dict) -> dict:
             output["records"].append(demand)
         options = context.get("question_options", [])
         output["question"] = options[0] if options else None
+    elif context["phase"] == "demand_revision":
+        record = next(r for r in context["records"] if r["kind"] == "ordinary_demand")
+        proposal = propose_revision(record, context)
+        if proposal:
+            output["records"] = [proposal]
+            output["cited_records"] = [record["ref"]]
     elif context["phase"] == "seller_answer":
         proposal = seller_proposal(context["seller_answer"])
         if proposal:

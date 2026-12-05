@@ -36,7 +36,7 @@ class OrdinaryDemandReviewTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             for arm in ("context", "control"):
                 with self.subTest(arm=arm):
-                    run = simulator(arm=arm, record_path=Path(folder) / "review.sqlite")
+                    run = simulator(arm=arm, initial_stock=21, record_path=Path(folder) / "review.sqlite")
                     reviews = [run.run_day(demand=n) for n in (4, 5, 6, *([100] * 16))]
                     written = reviews[2].records_written
                     last = reviews[-1]
@@ -75,7 +75,7 @@ class OrdinaryDemandReviewTests(unittest.TestCase):
             return output
 
         with TemporaryDirectory() as folder:
-            run = simulator(arm="context", run_id="run-1", model=invalid_citations,
+            run = simulator(arm="context", initial_stock=21, run_id="run-1", model=invalid_citations,
                             record_path=Path(folder) / "review.sqlite")
             for n in (4, 5, 6):
                 earlier = run.run_day(demand=n)
