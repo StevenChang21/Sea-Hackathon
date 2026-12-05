@@ -6,7 +6,7 @@
 
 In **Evaluations → Single-run score**, load a saved run or the example and choose **Export daily orders CSV**. In **Four-arm comparison**, choose the saved dataset, scenario, seed and export arm. The file contains one row per calendar day of the selected run, including raw shop-wide `total_orders` and `non_fulfilled_orders`. Each customer order counts once. The `order_count_status` column distinguishes recorded counts, partial records and unavailable dates. Missing counts are blank, and recorded zero counts are written as zero.
 
-In **Inventory** and **Live comparison**, **Export daily CSV** exports the available replay history. These simulations record units. Their exports contain daily `units_sold` and `unfilled_units`; distinct customer order counts remain blank. A running model comparison exports the completed days for both arms.
+In **Inventory** and **Live comparison**, **Export daily CSV** includes placed orders, seller cancellations, units sold and unmet demand for each completed day and arm. Each registered demand unit generates one ordinary, single-unit buyer arrival before an arm runs. A paused listing or insufficient stock blocks checkout. A fixture may supply a multi-unit basket or a stale listing that accepts an unfulfillable basket. A seller cancellation counts once for the whole placed order. Stockout losses can therefore coexist with zero cancellations. Unit-only historical traces keep blank order counts. Newly generated worlds include the buyer schedule in their world hash.
 
 ## Experiment
 

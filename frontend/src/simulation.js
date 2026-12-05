@@ -57,11 +57,31 @@ export function makeWorld(fixture, seed = 1) {
       const lift = campaign ? 1 + (fixture.shop.campaign_lift - 1) * sku.campaign_sensitivity : 1;
       const demand = random() < sku.demand_probability ? Math.round(mean * lift * Math.exp(sigma * normal - sigma * sigma / 2)) : 0;
       const paused = events.some(e => e.type === 'exogenous_stockout' && date >= e.from && date <= e.to);
-      return { demand, paused };
+      // The registered scenarios use one single-unit buyer arrival per demand unit.
+      // Store arrivals before any policy runs, so all arms share the same customers.
+      return { demand, paused, buyers: Array.from({length: demand}, () => ({units: 1})) };
     });
     days.push({date, items});
   }
   return days;
+}
+
+function checkout(item, available, date, sku) {
+  if (item.buyers === undefined) return {sold: Math.min(available, item.demand)};
+  const orders = [];
+  let sold = 0, requested = 0;
+  for (const [i, buyer] of item.buyers.entries()) {
+    if (!Number.isSafeInteger(buyer.units) || buyer.units <= 0) throw Error('Invalid basket quantity');
+    requested += buyer.units;
+    if (item.paused) continue;
+    const fulfilled = buyer.units <= available - sold;
+    if (!fulfilled && !buyer.staleListing) continue;
+    orders.push({id: date + '/' + sku + '/' + (i + 1), units: buyer.units,
+      status: fulfilled ? 'fulfilled' : 'seller_cancelled'});
+    if (fulfilled) sold += buyer.units;
+  }
+  if (requested !== item.demand) throw Error('Buyer baskets do not match world demand');
+  return {sold, orders};
 }
 
 export async function simulate(fixture, world, policy, onDay, settings=defaults) {
@@ -91,7 +111,7 @@ export async function simulate(fixture, world, policy, onDay, settings=defaults)
         if (decision.question === 'lead_time') state.replies.lead_time = sku.lead_time_days;
         if (decision.question === 'supplier_cap') state.replies.supplier_cap = fixture.seller.supplier_cap[sku.id];
       }
-      const sold = Math.min(available, demand);
+      const {sold, orders} = checkout(items[i], available, date, sku.id);
       state.stock -= sold;
       state.history.push({date, available, sold, paused});
       const limits={minimum:settings.minimums?.[fixture.id]?.[sku.id] ?? 1,
@@ -117,9 +137,14 @@ export async function simulate(fixture, world, policy, onDay, settings=defaults)
       totals.downtime += Number(paused || state.stock === 0);
       totals.ordered += order;
       rows.push({id:sku.id, demand, closingStock:state.stock, arrived, available, sold, remaining:listingStock, proposed:decision?.proposed ?? requested, requested, order, reason, paused,
+        ...(orders === undefined ? {} : {orders}),
         ...(policy.timing === 'opening' ? {question:decision.question ?? null, policyReason:decision.policyReason} : {})});
     }
-    days.push({date, rows, ...totals});
+    const counts = rows.every(row => row.orders !== undefined) ? {
+      total_orders: rows.reduce((n, row) => n + row.orders.length, 0),
+      non_fulfilled_orders: rows.reduce((n, row) => n + row.orders.filter(o => o.status === 'seller_cancelled').length, 0)
+    } : {};
+    days.push({date, rows, ...totals, ...counts});
     onDay?.(days.at(-1), day);
   }
   return days;

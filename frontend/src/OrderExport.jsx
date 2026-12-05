@@ -22,7 +22,7 @@ export function SavedOrderExport({score,source}) {
 
 export function ReplayOrderExport({scenario,seed,runs,shop}) {
   return <div className="order-export"><button type="button" disabled={!Object.values(runs).some(days=>days?.length)}
-    onClick={()=>download(replayOrderRows(runs),scenario,seed,'simulated-units',
-      [scenario,seed,...Object.keys(runs),'daily-units.csv'].join('-'))}>Export daily CSV</button>
-    <small>Units sold and unfilled per day. Customer order counts are unavailable in this replay. <a href={sellerLink('/evaluation',shop)}>Export recorded customer orders</a>.</small></div>;
+    onClick={()=>download(replayOrderRows(runs),scenario,seed,'simulator',
+      [scenario,seed,...Object.keys(runs),'daily-orders.csv'].join('-'))}>Export daily CSV</button>
+    <small>Daily customer orders, seller cancellations, units sold and unmet demand. <a href={sellerLink('/evaluation',shop)}>View order scoring</a>.</small></div>;
 }

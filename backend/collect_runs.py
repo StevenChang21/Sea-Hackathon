@@ -66,15 +66,19 @@ def scenario_config(name, delivery_timing):
     return config
 
 
-def collect(producer, source, delivery_timing="registered"):
+def collect(producer, source, delivery_timing="registered", *, scenario=None, seed=None):
+    if (scenario is None) != (seed is None):
+        raise ValueError("Select a scenario and seed together.")
     runs = []
-    for name in SCENARIOS:
+    for name in (SCENARIOS if scenario is None else (scenario,)):
         config = scenario_config(name, delivery_timing)
-        for seed in config["seeds"]:
+        if seed is not None and seed not in config["seeds"]:
+            raise ValueError(f"Seed {seed} is not registered for {name}.")
+        for run_seed in (config["seeds"] if seed is None else (seed,)):
             for arm in config["arms"]:
-                run = CapturedRun.model_validate(producer(copy.deepcopy(config), seed, arm))
-                if (run.scenario_id, run.seed, run.arm) != (name, seed, arm):
-                    raise ValueError(f"Runner returned the wrong run for {name}/{seed}/{arm}.")
+                run = CapturedRun.model_validate(producer(copy.deepcopy(config), run_seed, arm))
+                if (run.scenario_id, run.seed, run.arm) != (name, run_seed, arm):
+                    raise ValueError(f"Runner returned the wrong run for {name}/{run_seed}/{arm}.")
                 runs.append(run)
     suite = Suite(source=source, scenario_revision=REVISION, delivery_timing=delivery_timing, runs=runs)
     compare(suite)
@@ -86,11 +90,21 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--fixture", action="store_true")
     mode.add_argument("--runner", metavar="MODULE:FUNCTION", help="Team's simulator runner")
-    parser.add_argument("--delivery-timing", choices=["registered", "next-day"], default="registered")
+    mode.add_argument("--campaign-model", metavar="offline|MODEL_ID",
+                      help="Run all four arms in the team's next-day simulator")
+    parser.add_argument("--delivery-timing", choices=["registered", "next-day"])
+    parser.add_argument("--scenario", choices=SCENARIOS, help="Collect one registered scenario and seed")
+    parser.add_argument("--seed", type=int, help="Registered seed for --scenario")
     parser.add_argument("--output", type=Path, required=True, help="New .json or .json.gz file")
     args = parser.parse_args()
+    if args.delivery_timing is None:
+        args.delivery_timing = "next-day" if args.campaign_model else "registered"
     if args.output.exists():
         parser.error("Choose a new output file to preserve existing captures.")
+    if (args.scenario is None) != (args.seed is None):
+        parser.error("Pass --scenario and --seed together.")
+    if args.scenario and args.seed not in scenario_config(args.scenario, args.delivery_timing)["seeds"]:
+        parser.error(f"Seed {args.seed} is not registered for {args.scenario}.")
     producer = fixture_run
     if args.runner:
         module, separator, function = args.runner.partition(":")
@@ -99,7 +113,31 @@ def main():
         producer = getattr(importlib.import_module(module), function)
     if args.fixture and args.delivery_timing != "registered":
         parser.error("The synthetic fixture uses registered timing.")
-    suite = collect(producer, "fixture" if args.fixture else "saved-run", args.delivery_timing)
+    if args.campaign_model:
+        from .next_day_baselines import simulate_seed
+        from .review_model import propose_review
+        if args.delivery_timing != "next-day":
+            parser.error("Steven's closing review requires next-day delivery.")
+        model, label = propose_review, "offline fixture model"
+        if args.campaign_model != "offline":
+            from .openai_review import OpenAIReviewModel
+            model, label = OpenAIReviewModel(args.campaign_model), f"OpenAI Responses {args.campaign_model}"
+        runs = []
+        for scenario in ([args.scenario] if args.scenario else SCENARIOS):
+            seeds = [args.seed] if args.seed is not None else scenario_config(scenario, "next-day")["seeds"]
+            for seed in seeds:
+                runs.extend(simulate_seed(scenario, seed, review_model=model, model_name=label))
+                print(f"Captured {scenario}, seed {seed} with {label}", flush=True)
+        suite = Suite(source="saved-run", scenario_revision=REVISION, delivery_timing="next-day", runs=runs)
+        report = compare(suite)
+        for scenario in report["scenarios"]:
+            for row in scenario["seeds"]:
+                for score in row["arms"].values():
+                    if score["issues"] and score["issues"] != ["Entire run missing"]:
+                        raise ValueError(f"Invalid decision capture: {score['issues']}")
+    else:
+        suite = collect(producer, "fixture" if args.fixture else "saved-run", args.delivery_timing,
+                        scenario=args.scenario, seed=args.seed)
     payload = suite.model_dump_json().encode()
     if args.output.suffix == ".gz":
         payload = gzip.compress(payload, mtime=0)

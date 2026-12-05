@@ -7,6 +7,7 @@ import subprocess
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from estimator import SalesDay
 from policy import StockState, decide
@@ -14,6 +15,7 @@ from policy.oracle import plan_oracle
 from .collect_runs import scenario_config
 from .comparison import CAMPAIGN, REVISION, ROOT, SCENARIOS, CapturedRun, Suite, compare
 from .scoring import score_run
+from .campaign_reviews import CampaignReviews
 
 
 def capture(config, seed, world, world_id, arm, trace):
@@ -34,6 +36,7 @@ def capture(config, seed, world, world_id, arm, trace):
             decisions.append(dict(date=day["date"], sku=key, opening_receipts=row["arrived"],
                                   orderQty=row["order"], cited_records=[]))
         days.append(dict(date=day["date"], closing_stock_units=sum(stock.values()),
+                         total_orders=day["total_orders"], non_fulfilled_orders=day["non_fulfilled_orders"],
                          restock_orders=sum(row["order"] > 0 for row in day["rows"]),
                          lost_units_by_sku=lost, listing_downtime_minutes=None))
     run = CapturedRun(scenario_id=config["id"], seed=seed, arm=arm, world_id=world_id,
@@ -44,14 +47,14 @@ def capture(config, seed, world, world_id, arm, trace):
     return run
 
 
-def baseline_pair(name, seed):
+def simulate_seed(name, seed, *, review_model=None, model_name=None):
     config = scenario_config(name, "next-day")
     campaigns = {date.fromisoformat(day) for day in config["shop"]["campaigns"]}
     histories = {sku["id"]: [] for sku in config["skus"]}
     # Steven's one-day timing is disclosed at the start. The SKU cap must be asked for.
     replies = {sku: {"lead_time": 1} for sku in histories}
     command = ["node", str(ROOT / "backend/next_day_simulator.mjs")]
-    with subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    with TemporaryDirectory() as folder, subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding="utf-8") as sim:
         def send(value):
             sim.stdin.write(json.dumps(value) + "\n")
@@ -64,15 +67,39 @@ def baseline_pair(name, seed):
             return json.loads(line)
 
         try:
-            send(dict(config=config, seed=seed))
+            arms = config["arms"] if review_model is not None else ["deterministic", "oracle"]
+            send(dict(config=config, seed=seed, arms=arms))
             initial = receive()
             world = initial["world"]
             send(plan_oracle(config, world))
             runs = []
-            while len(runs) < 2:
+            reviews = {}
+            def supplier(day, sku, quantity):
+                send(dict(submit=quantity))
+                return receive()
+
+            while len(runs) < len(arms):
                 msg = receive()
                 if "trace" in msg:
-                    runs.append(capture(config, seed, world, initial["worldId"], msg["arm"], msg["trace"]))
+                    arm = msg["arm"]
+                    run = capture(config, seed, world, initial["worldId"], arm, msg["trace"])
+                    if arm in reviews:
+                        logged = reviews[arm].decisions
+                        for accepted, decision in zip(run.decisions, logged, strict=True):
+                            if (accepted.date, accepted.sku, accepted.orderQty, accepted.opening_receipts) != (
+                                    decision.date, decision.sku, decision.orderQty, decision.opening_receipts):
+                                raise ValueError("Agent and simulator disagree on the order or its receipt")
+                        run.decisions = logged
+                        run.history_scope = "sku"
+                        run.review_model = model_name
+                    runs.append(run)
+                    continue
+                if msg.get("arm") in ("control", "context"):
+                    arm = msg["arm"]
+                    if arm not in reviews:
+                        reviews[arm] = CampaignReviews(config, seed, arm, review_model, Path(folder),
+                                                       supplier, msg["authorized"])
+                    send(reviews[arm].decide(msg))
                     continue
                 sku = msg["sku"]
                 previous = msg.get("previous")
@@ -91,6 +118,10 @@ def baseline_pair(name, seed):
         if sim.wait() != 0:
             raise RuntimeError("Simulator failed")
     return runs
+
+
+def baseline_pair(name, seed):
+    return simulate_seed(name, seed)
 
 
 def main():

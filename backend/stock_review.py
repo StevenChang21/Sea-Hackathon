@@ -112,13 +112,23 @@ class StockReviewSimulator:
                 seller_notice: SellerAnswer | None = None,
                 confirmed_sellable_units: int | None = None) -> ClosingReview:
         """Post yesterday's receipt before selling, then review today's closing stock."""
-        if confirmed_sellable_units is not None and (
-                type(confirmed_sellable_units) is not int or confirmed_sellable_units < 0):
-            raise ValueError("A confirmed closing stock count must be a nonnegative whole number.")
         delivered = self._incoming
         opening_stock = self.stock + delivered
         paused = self._paused and delivered == 0
         sold = 0 if paused else min(opening_stock, demand)
+        return self.review_close(opening_stock=opening_stock, sold=sold, paused=paused,
+                                 stock_cancellation=stock_cancellation, seller_notice=seller_notice,
+                                 confirmed_sellable_units=confirmed_sellable_units)
+
+    def review_close(self, *, opening_stock, sold, paused, stock_cancellation=False,
+                     seller_notice=None, confirmed_sellable_units=None, campaign_dates=None):
+        """Review observed sales when another simulator owns the stock and listing."""
+        if confirmed_sellable_units is not None and (
+                type(confirmed_sellable_units) is not int or confirmed_sellable_units < 0):
+            raise ValueError("A confirmed closing stock count must be a nonnegative whole number.")
+        if not 0 <= sold <= opening_stock or (paused and sold):
+            raise ValueError("Sales must match the visible opening stock and listing state.")
+        delivered = self._incoming
         listing_stock = opening_stock - sold
         closing_stock = listing_stock if confirmed_sellable_units is None else confirmed_sellable_units
         holding_cost = closing_stock * self.holding_cost_per_unit_day
@@ -145,6 +155,8 @@ class StockReviewSimulator:
                    "authorized_units": self.authorized_units, "unit_margin": str(self.unit_margin),
                    "holding_cost_per_unit_day": str(self.holding_cost_per_unit_day),
                    "order_fixed_cost": str(self.order_fixed_cost)}
+        if campaign_dates is not None:
+            context.update(lead_time_days=1, campaign_dates=[d.isoformat() for d in campaign_dates])
         discarded, questions, answers = [], [], []
         pending = []
         reassessment = None
@@ -160,8 +172,10 @@ class StockReviewSimulator:
                 reassessment = candidate
                 revision_citations = [*revision_citations, candidate["supersedes"]]
                 context["demand_revision"] = reassessment
-        evidence, history, demand_estimate = ordinary_demand_inputs(self.day, visible, recent, pending or records)
-        decision = decide(self.day, history, (), stock, {"lead_time": 1, "supplier_cap": None},
+        campaigns = campaign_dates or ()
+        evidence, history, demand_estimate = ordinary_demand_inputs(self.day, visible, recent, pending or records,
+                                                                    campaigns=campaigns)
+        decision = decide(self.day, history, campaigns, stock, {"lead_time": 1, "supplier_cap": None},
                           at_close=True, demand_estimate=demand_estimate)
         economics = dict(expected_demand=demand_estimate.daily_mean, closing_stock=closing_stock,
                          unit_margin=self.unit_margin, holding_cost=self.holding_cost_per_unit_day,
