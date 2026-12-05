@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prototype:activity": "vite --host 127.0.0.1 --port 5186 --open '/#/model?variant=A'",
     "build": "vite build",
     "build:static": "vite build --mode static-reports && cd .. && python -m backend.export_static_reports"
   },

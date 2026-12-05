@@ -22,12 +22,13 @@ function Icon({name}) {
 function inventory(shop, sku) {
   return '#/inventory?shop=' + shop + (sku ? '&sku=' + encodeURIComponent(sku) : '');
 }
-export function SellerHeader({page,shop,overviewDate}) {
+export function SellerHeader({page,shop,overviewDate,activity}) {
   const home = !page || page==='/';
   const links = [
     ['Dashboard',sellerLink('/',shop),home],
     ['Inventory',page==='/inventory' ? location.hash : sellerLink('/inventory',shop,home ? {date:overviewDate} : {}),page==='/inventory'],
-    ['Evaluations',sellerLink('/comparison',shop),page==='/comparison' || page?.startsWith('/evaluation') || page==='/model' || page==='/model/sandbox'],
+    ...(import.meta.env.DEV ? [['Agent activity',sellerLink('/model',shop,{variant:'A'}),activity]] : []),
+    ['Evaluations',sellerLink('/comparison',shop),page==='/comparison' || page?.startsWith('/evaluation') || (page==='/model' && !activity) || page==='/model/sandbox'],
     ['Settings',sellerLink('/dashboard',shop),page==='/dashboard']
   ];
   return <header className="market-header"><div className="seller-bar">

@@ -17,6 +17,8 @@ import {SellerHeader, SellerHome, Catalog} from './SellerCentre';
 import {sellerLink} from './sellerNavigation';
 import './market.css';
 
+const AgentActivityPrototype = import.meta.env.DEV && React.lazy(() => import('./AgentActivityPrototype'));
+
 const reports = [
   {path:'/comparison', label:'Four-arm comparison', page:Comparison},
   {path:'/evaluation', label:'Single-run score', page:RunScore},
@@ -48,17 +50,18 @@ function App() {
   const dashboard = page === '/dashboard';
   const sandbox = page === '/model/sandbox';
   const model = page === '/model';
+  const activity = import.meta.env.DEV && model && params.has('variant');
   const report = reports.find(item => item.path === page);
   const ReportPage = report?.page;
-  const pageName = report?.label ?? (home ? 'Stock overview' : catalog ? 'Shop directory' : dashboard ? 'Shop settings' : sandbox ? 'Model sandbox' : model ? 'Live comparison' : 'Inventory');
+  const pageName = report?.label ?? (home ? 'Stock overview' : catalog ? 'Shop directory' : dashboard ? 'Shop settings' : sandbox ? 'Model sandbox' : activity ? 'Agent activity' : model ? 'Live comparison' : 'Inventory');
   useEffect(() => { document.title = pageName + ' · Reorder Lah'; }, [pageName]);
   const shop = sellersIndex(params.get('shop'),settings.seller);
   const initialPolicy = params.get('policy')==='fixed' ? 'fixed' : 'jordan';
   return <div className="workspace market-workspace">
-    <SellerHeader page={page} shop={shop} overviewDate={params.get('date') || sellers[shop].fixture.horizon.end}/>
+    <SellerHeader activity={activity} page={page} shop={shop} overviewDate={params.get('date') || sellers[shop].fixture.horizon.end}/>
     {home ? <SellerHome key={shop} shop={shop} settings={settings} params={params}/> : catalog ? <Catalog query={params.get('q') || ''}/> : report ? <ReportPage><nav className="report-links" aria-label="Evaluation reports">
       {reports.map(item=><a key={item.path} href={sellerLink(item.path,shop)} aria-current={item===report?'page':undefined}>{item.label}</a>)}
-    </nav></ReportPage> : dashboard ? <Merchant shop={shop} settings={settings} draft={settingsDraft} setDraft={setSettingsDraft} onSave={setSettings}/> : sandbox ? <ModelRoom settings={settings} shop={shop}/> : model ? <SupplierWeek shop={shop}/> :
+    </nav></ReportPage> : dashboard ? <Merchant shop={shop} settings={settings} draft={settingsDraft} setDraft={setSettingsDraft} onSave={setSettings}/> : sandbox ? <ModelRoom settings={settings} shop={shop}/> : activity ? <React.Suspense fallback={<main>Loading agent activity…</main>}><AgentActivityPrototype params={params} onNavigate={setRoute}/></React.Suspense> : model ? <SupplierWeek shop={shop}/> :
       <Stockroom key={initialPolicy} initialPolicy={initialPolicy} settings={settings} shop={shop} initialDate={params.get('detailDate') || params.get('date')} selectedSku={params.get('sku')}/>}</div>;
 }
 function sellersIndex(value, fallback) {
