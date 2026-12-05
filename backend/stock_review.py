@@ -3,7 +3,7 @@
 import json
 from collections.abc import Callable
 from copy import deepcopy
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -12,9 +12,21 @@ from uuid import uuid4
 from backend.review_model import (REVIEW_PROMPT, ReviewModel, disclosed_minimum, propose_review,
                                   validated_moq_record)
 from backend.review_records import RecordStore, scoped_id
+from backend.seller_review import (SellerAnswer, applicable_cap, known_minimum, moq_units,
+                                   relevant_rules, seller_event, validated_challenge, validated_seller_record)
 
 from estimator import SalesDay, estimate
 from policy import Decision, StockState, apply_supplier_minimum, decide
+
+
+def supplier_order(decision, minimum, cap, economics):
+    if cap is not None:
+        decision = replace(decision, orderQty=min(decision.orderQty, cap), unchecked_cap=False)
+    if minimum is None or decision.orderQty == 0:
+        return decision
+    if cap is not None and minimum > cap:
+        return replace(decision, orderQty=0, reason="supplier minimum exceeds supplier cap")
+    return apply_supplier_minimum(decision, minimum, **economics)
 
 
 @dataclass(frozen=True)
@@ -50,6 +62,9 @@ class ClosingReview:
     cited_records: tuple[str, ...] = ()
     records_written: tuple[dict, ...] = ()
     discarded_proposals: tuple[str, ...] = ()
+    seller_questions: tuple[dict, ...] = ()
+    seller_answers: tuple[dict, ...] = ()
+    seller_relevance: tuple[dict, ...] = ()
 
 
 class StockReviewSimulator:
@@ -64,13 +79,17 @@ class StockReviewSimulator:
                  order_fixed_cost: Decimal, supplier_id: str = "supplier",
                  unit_margin: Decimal = Decimal("1"), arm: str = "control",
                  run_id: str | None = None, record_path: str | Path = "runs/stock-review.sqlite3",
-                 history_days: int = 14, model: ReviewModel = propose_review):
+                 history_days: int = 14, model: ReviewModel = propose_review,
+                 review_supplier_cap: bool = False,
+                 seller: Callable[[date, str, str], SellerAnswer | None] | None = None):
         if arm not in ("control", "context") or history_days < 0:
             raise ValueError("Use a control or context arm and a nonnegative history allowance.")
         self.run_id = str(uuid4()) if run_id is None else run_id
         self.store = RecordStore(record_path) if arm == "context" else None
         self.history_days = history_days
         self.model = model
+        self.review_supplier_cap = review_supplier_cap
+        self.seller = seller
         self.sku = sku
         self.day = first_day
         self.stock = initial_stock
@@ -84,7 +103,8 @@ class StockReviewSimulator:
         self._paused = False
         self._episodes: list[dict] = []
 
-    def run_day(self, *, demand: int, stock_cancellation: bool = False) -> ClosingReview:
+    def run_day(self, *, demand: int, stock_cancellation: bool = False,
+                seller_notice: SellerAnswer | None = None) -> ClosingReview:
         """Post yesterday's receipt before selling, then review today's closing stock."""
         delivered = self._incoming
         opening_stock = self.stock + delivered
@@ -123,25 +143,51 @@ class StockReviewSimulator:
                    "authorized_units": self.authorized_units, "unit_margin": str(self.unit_margin),
                    "holding_cost_per_unit_day": str(self.holding_cost_per_unit_day),
                    "order_fixed_cost": str(self.order_fixed_cost)}
-        discarded = []
+        discarded, questions, answers = [], [], []
+        context["review_supplier_cap"] = self.review_supplier_cap
+        if seller_notice is not None:
+            answers.append(seller_event(context, seller_notice))
+        disclosure, challenged = known_minimum(context, answers)
+        cap = applicable_cap(context, answers)
+        minimum = moq_units(disclosure)
+        cap_candidate = supplier_order(decision, minimum, None, economics).orderQty
+        without_minimum = supplier_order(decision, None, cap, economics).orderQty
+        relevance = relevant_rules(context, cap_candidate, without_minimum, minimum, challenged)
+        context["question_options"] = [q["kind"] for q in relevance
+                                       if q["kind"] != "supplier_cap" or cap is None]
+        context["seller_notices"] = list(answers)
         output = self._model_output(context, discarded)
+        kind = output.get("question")
+        if kind is not None:
+            if kind in context["question_options"]:
+                question = next(q for q in relevance if q["kind"] == kind)
+                questions.append(question)
+                answer = self.seller(self.day, self.sku, kind) if self.seller else None
+                answers.append(seller_event(context, answer or SellerAnswer("unknown"), question=kind))
+            else:
+                discarded.append("Seller question could not change the action.")
         cited = [r["ref"] for r in records if r["ref"] in output.get("cited_records", [])]
-        # A current supplier disclosure takes precedence over an older stored rule.
-        minima = [(r["valid_from"], r["claim"]["minimum"])
-                  for r in records if r["kind"] == "supplier_moq"]
-        for episode in recent:
-            for previous in episode["supplier_responses"]:
-                disclosed = disclosed_minimum(previous)
-                if disclosed is not None:
-                    minima.append((previous["day"], disclosed))
-        if minima:
-            _, minimum = max(reversed(minima), key=lambda item: item[0])
-            decision = apply_supplier_minimum(decision, minimum, **economics)
-
+        disclosure, _ = known_minimum(context, answers)
         attempts, responses, pending = [], [], []
+        cap = applicable_cap(context, answers)
+        decision = supplier_order(decision, moq_units(disclosure), cap, economics)
+        if questions:
+            decision = replace(decision, question=questions[0]["kind"])
+        for event in answers:
+            reply_output = self._model_output({**context, "phase": "seller_answer",
+                                              "seller_answer": event}, discarded)
+            if self.store:
+                for proposal in reply_output.get("records", []):
+                    verified = validated_seller_record(proposal, event)
+                    if verified is None:
+                        discarded.append("Seller Record proposal lacks a matching dated answer.")
+                    else:
+                        pending.append(verified)
+        approvals = {e["units"] for e in answers if e["kind"] == "purchase_approval"
+                     and e["valid_from"] == day}
         for attempt_index in range(2):
             quantity = decision.orderQty
-            if not 0 < quantity <= self.authorized_units:
+            if quantity <= 0 or (quantity > self.authorized_units and quantity not in approvals):
                 break
             reply = self.supplier(self.day, self.sku, quantity)
             response = reply if isinstance(reply, SupplierResponse) else SupplierResponse(reply, self.sku)
@@ -154,19 +200,22 @@ class StockReviewSimulator:
                      "submitted_sku": self.sku, "submitted_units": quantity}
             responses.append(event)
             output = self._model_output({**context, "phase": "supplier_response",
-                                         "supplier_response": event, "supplier_responses": responses},
+                                         "supplier_response": event, "supplier_responses": responses,
+                                         "minimum_disclosure": disclosure},
                                         discarded)
             minimum = disclosed_minimum(event)
             if self.store:
                 for proposal in output.get("records", []):
-                    record = validated_moq_record(proposal, event)
+                    record = (validated_moq_record(proposal, event)
+                              or validated_challenge(proposal, disclosure, event))
                     if record is not None:
                         pending.append(record)
                     else:
                         discarded.append("Supplier MOQ proposal lacks a matching dated disclosure.")
             if attempt_index or minimum is None or not response.before_cutoff:
                 break
-            decision = apply_supplier_minimum(decision, minimum, **economics)
+            disclosure = event
+            decision = supplier_order(decision, minimum, cap, economics)
 
         submitted = attempts[-1].submitted_units if attempts else None
         accepted = attempts[-1].response.accepted_units if attempts else None
@@ -175,9 +224,11 @@ class StockReviewSimulator:
                                    day=self.day, record=r) for r in pending]
         review = ClosingReview(self.day, self.sku, delivered, sold, closing_stock, holding_cost,
                                decision, submitted, accepted, fee, tuple(attempts), visible,
-                               tuple(records), tuple(cited), tuple(written), tuple(discarded))
+                               tuple(records), tuple(cited), tuple(written), tuple(discarded),
+                               tuple(questions), tuple(answers), tuple(relevance))
         self._episodes = [*recent, {"observation": visible, "decision": asdict(decision),
-                                    "supplier_responses": responses, "restock_fee": str(fee)}]
+                                    "supplier_responses": responses, "seller_questions": questions,
+                                    "seller_answers": answers, "restock_fee": str(fee)}]
         self._paused = decision.pauseListing
         self.stock = closing_stock
         self._incoming = accepted or 0

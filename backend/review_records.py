@@ -46,7 +46,7 @@ class RecordStore:
             """, key).fetchone()
             if latest:
                 previous = json.loads(latest[1])
-                if all(previous[k] == v for k, v in record.items()):
+                if all(previous.get(k) == v for k, v in record.items()):
                     return previous
             version = latest[0] + 1 if latest else 1
             result = {**record, "run_id": run_id, "supplier_id": supplier_id, "sku": sku,
