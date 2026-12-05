@@ -131,7 +131,7 @@ export default function Stockroom({settings, shop=settings.seller, initialDate, 
     ].map(([label,value,note])=><div key={label}><dt>{label}</dt><dd>{value}</dd><small>{note}</small></div>)}</dl>}
     {error && <p role="alert">{error}</p>}{!day && !error && <p role="status">Preparing replay…</p>}
     {day && <>
-    <DemandStockChart series={series} seller={seller} step={step} seek={seek} formatDate={dateLabel}
+    <DemandStockChart key={selectedSku} series={series} seller={seller} initialSku={selectedSku} step={step} seek={seek} formatDate={dateLabel}
       policyLabel={policies[key].label} primaryIsFixed={key==='fixed'}
       comparison={comparisonKey && {label:policies[comparisonKey].label, series:runs[comparisonKey]}}/>
     <div className="analytics-grid"><section className="panel"><div className="heading"><div><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
