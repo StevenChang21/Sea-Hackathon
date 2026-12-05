@@ -59,6 +59,29 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(report["scenarios"][1]["seeds"][0]["outcome"], "Incomplete")
         self.assertIn("Missing context", report["replay"]["seeds"][1]["errors"][0])
 
+    def test_known_breaches_remain_visible_for_incomplete_arms(self):
+        suite = self.suite.model_copy(deep=True)
+        for run in suite.runs:
+            if run.scenario_id != CAMPAIGN or run.seed != 1 or run.arm not in ("control", "context"):
+                continue
+            for day in run.days[:7]:
+                day.total_orders = 10
+                day.non_fulfilled_orders = 1
+            if run.arm == "control":
+                run.days[7].total_orders = None
+            else:
+                run.decisions.pop()
+
+        campaign = compare(suite)["scenarios"][1]
+        row = campaign["seeds"][0]
+        self.assertEqual(row["outcome"], "Incomplete")
+        self.assertEqual(row["affected"], ["control", "context"])
+        self.assertEqual(campaign["eligible_seeds"], 3)
+        for arm in ("control", "context"):
+            self.assertEqual(row["arms"][arm]["status"], "Incomplete")
+            self.assertTrue(row["arms"][arm]["known_breach"])
+        self.assertFalse(row["arms"]["oracle"]["known_breach"])
+
     def test_model_input_boundary_and_cross_arm_history(self):
         suite = self.suite.model_copy(deep=True)
         run = next(r for r in suite.runs if r.scenario_id == CAMPAIGN and r.seed == 1 and r.arm == "context")

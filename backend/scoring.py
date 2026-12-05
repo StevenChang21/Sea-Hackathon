@@ -102,11 +102,12 @@ def score_run(run: SavedRun) -> dict:
     scored = (row for row in windows if row["points"] is not None)
     # Windows are chronological, so max keeps the first occurrence of a tie.
     peak = max(scored, key=lambda row: row["points"], default=None)
-    status = "Breach" if any(row["status"] == "Breach" for row in windows) else "Eligible"
+    known_breach = any(row["status"] == "Breach" for row in windows)
+    status = "Breach" if known_breach else "Eligible"
 
     return dict(
         scenario_id=run.scenario_id, arm=run.arm, seed=run.seed, start=start, end=end,
-        status="Incomplete" if missing else status,
+        status="Incomplete" if missing else status, known_breach=known_breach,
         missing_dates=sorted(missing), partial_costs=not all_days_recorded,
         order_cost=order_cost, holding_cost=holding_cost, lost_margin=lost_margin,
         total_cost=order_cost + holding_cost + lost_margin,

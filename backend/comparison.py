@@ -144,7 +144,7 @@ def compare(suite: Suite):
             for arm in config["arms"]:
                 run = captures.get((name, seed, arm))
                 if not run:
-                    arms[arm] = dict(arm=arm, status="Incomplete", total_cost=None,
+                    arms[arm] = dict(arm=arm, status="Incomplete", known_breach=False, total_cost=None,
                                      missing_dates=calendar, issues=["Entire run missing"])
                     continue
                 score = score_run(run)
