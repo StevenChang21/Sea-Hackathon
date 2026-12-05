@@ -1,3 +1,4 @@
+import {reportUrl} from "./reportMode.js";
 import React, { useEffect, useState } from "react";
 
 function Evidence({ title, records }) {
@@ -45,7 +46,7 @@ export default function CampaignReplay() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/evaluation/replay", { signal: controller.signal });
+        const response = await fetch(reportUrl("replay"), { signal: controller.signal });
         if (!response.ok) {
           const detail = await response.json().catch(() => ({}));
           throw new Error(detail.detail || "Could not load the saved replay.");

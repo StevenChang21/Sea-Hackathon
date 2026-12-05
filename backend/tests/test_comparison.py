@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import unittest
+from datetime import date, timedelta
 
 from pydantic import ValidationError
 
@@ -45,6 +46,8 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(campaign["eligible_seeds"], 3)
         self.assertEqual(campaign["seeds"][0]["outcome"], "Context win")
         self.assertIsNone(campaign["seeds"][0]["arms"]["oracle"]["total_cost"])
+        self.assertEqual(campaign["seeds"][0]["arms"]["oracle"]["missing_dates"],
+                         [date(2026, 6, 1) + timedelta(days=i) for i in range(187)])
         self.assertEqual(campaign["seeds"][4]["affected"], ["control", "context"])
         self.assertEqual(campaign["outcomes"]["Breach"], 1)
 
@@ -55,6 +58,29 @@ class ComparisonTests(unittest.TestCase):
         report = compare(suite)
         self.assertEqual(report["scenarios"][1]["seeds"][0]["outcome"], "Incomplete")
         self.assertIn("Missing context", report["replay"]["seeds"][1]["errors"][0])
+
+    def test_known_breaches_remain_visible_for_incomplete_arms(self):
+        suite = self.suite.model_copy(deep=True)
+        for run in suite.runs:
+            if run.scenario_id != CAMPAIGN or run.seed != 1 or run.arm not in ("control", "context"):
+                continue
+            for day in run.days[:7]:
+                day.total_orders = 10
+                day.non_fulfilled_orders = 1
+            if run.arm == "control":
+                run.days[7].total_orders = None
+            else:
+                run.decisions.pop()
+
+        campaign = compare(suite)["scenarios"][1]
+        row = campaign["seeds"][0]
+        self.assertEqual(row["outcome"], "Incomplete")
+        self.assertEqual(row["affected"], ["control", "context"])
+        self.assertEqual(campaign["eligible_seeds"], 3)
+        for arm in ("control", "context"):
+            self.assertEqual(row["arms"][arm]["status"], "Incomplete")
+            self.assertTrue(row["arms"][arm]["known_breach"])
+        self.assertFalse(row["arms"]["oracle"]["known_breach"])
 
     def test_model_input_boundary_and_cross_arm_history(self):
         suite = self.suite.model_copy(deep=True)
