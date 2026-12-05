@@ -15,10 +15,16 @@ export default function Stockroom() {
   const [shop, setShop] = useState(0), [key,setKey] = useState('fixed');
   const [seed,setSeed] = useState(1), [step,setStep] = useState(0);
   const [runs,setRuns] = useState(null), [error,setError] = useState('');
+  const [playing,setPlaying] = useState(false);
+  const [speed,setSpeed] = useState(1);
+  function seek(next) {
+    setPlaying(false);
+    setStep(next);
+  }
   const seller = sellers[shop];
   useEffect(() => {
     let current = true;
-    setRuns(null); setError(''); setStep(0);
+    setPlaying(false); setRuns(null); setError(''); setStep(0);
     const world = makeWorld(seller.fixture,seed);
     Promise.all(policyEntries.map(async ([id,policy]) => [id, await simulate(seller.fixture,world,policy)]))
       .then(pairs => { if(current) setRuns(Object.fromEntries(pairs)); })
@@ -26,6 +32,12 @@ export default function Stockroom() {
     return () => {current=false;};
   },[seller,seed]);
   const series = runs?.[key], day = series?.[step], end = series ? series.length-1 : 0;
+  useEffect(() => {
+    if (!playing || !day) return;
+    if (step >= end) {setPlaying(false); return;}
+    const timer = setTimeout(() => setStep(step + 1), 3000 / speed);
+    return () => clearTimeout(timer);
+  }, [playing, day, step, end, speed]);
   const max = runs ? Math.max(1,...Object.values(runs).map(s => s[end].cost)) : 1;
   return <>
     <main><div className="intro"><p className="eyebrow">BASELINE SIMULATOR</p><h1>Inventory simulator</h1>
@@ -34,7 +46,8 @@ export default function Stockroom() {
       <small>{s.category}</small><strong>{s.name}</strong><span>{s.place} · {s.scenario}</span></button>)}</div>
     <section className="toolbar"><label>Decision policy<select value={key} onChange={e=>setKey(e.target.value)}>{policyEntries.map(([k,p])=><option value={k} key={k}>{p.label}</option>)}</select></label>
     <label>Replay seed<select value={seed} onChange={e=>setSeed(Number(e.target.value))}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
-    <div className="control"><button onClick={()=>setStep(0)}>Reset</button><button disabled={!day || step===end} onClick={()=>setStep(step+1)}>Next day</button><button className="primary" disabled={!day || step===end} onClick={()=>setStep(end)}>Finish run</button></div></section>
+    <label>Replay speed<select value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[1,2,4].map(n=><option value={n} key={n}>{n}×</option>)}</select></label><div className="control"><button className="primary" disabled={!day} onClick={()=>{if(step===end)setStep(0);setPlaying(!playing);}}>{playing?"Pause replay":step===end?"Replay again":"Play live replay"}</button><button onClick={()=>seek(0)}>Reset</button><button disabled={!day || step===end} onClick={()=>seek(step+1)}>Next day</button><button disabled={!day || step===end} onClick={()=>seek(end)}>Finish run</button></div></section>
+    {day && <section className="trading"><div className="heading"><div><p className="eyebrow">SHOP ACTIVITY</p><h2>{seller.name} · {dateLabel(day.date)}</h2></div><span className={playing?"onair running":"onair"}>{playing?"Replay running":step===end?"Replay complete":"Replay paused"} · Day {step+1}</span></div><div className="tradegrid" key={day.date}>{day.rows.map((r,i)=><article key={r.id}><small>SKU {r.id}</small><h3>{seller.items[i]}</h3><strong>{r.sold} <small>units sold</small></strong><p>{r.paused?"Listing paused":r.remaining===0?"Sold out at day end":r.remaining+" units left"}</p>{r.arrived>0 && <p className="event">Delivery received · {r.arrived} units</p>}{r.order>0 && <p className="event">Restock ordered · {r.order} units</p>}</article>)}</div></section>}
     <aside className="rule"><strong>{policies[key].label}</strong><p>{explanations[key]}</p></aside>
     {error && <p role="alert">{error}</p>}{!day && !error && <p role="status">Preparing replay…</p>}
     {day && <><div className="metrics">{[['Cumulative cost',cash(day.cost)],['Stockout SKU-days',day.downtime],['Units ordered',day.ordered]].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
@@ -42,7 +55,7 @@ export default function Stockroom() {
     <div className="legend">{policyEntries.map(([k,p],i)=><span key={k}><i style={{background:colors[i%4]}}/>{p.label}</span>)}</div>
     <svg viewBox="0 0 900 150" role="img" aria-label="Cumulative cost curves up to the selected day"><title>Policy cost in RM</title>{[15,70,130].map(y=><line key={y} x1="0" x2="900" y1={y} y2={y} stroke="#d8e4da"/>)}
     {policyEntries.map(([k],i)=><polyline key={k} fill="none" strokeWidth={k===key?4:2} stroke={colors[i%4]} points={runs[k].slice(0,step+1).map((d,j)=>[(j/end)*888+4,130-d.cost/max*117].join(',')).join(' ')}/>)}<circle cx={step/end*888+4} cy={130-day.cost/max*117} r="4" fill="#182e24"/></svg>
-    <label className="timeline">Replay day {step+1} of {end+1}<input aria-label="Replay day" type="range" min="0" max={end} value={step} onChange={e=>setStep(Number(e.target.value))}/></label>
+    <label className="timeline">Replay day {step+1} of {end+1}<input aria-label="Replay day" type="range" min="0" max={end} value={step} onChange={e=>seek(Number(e.target.value))}/></label>
     <div className="axis"><span>{dateLabel(series[0].date)}</span><span>{dateLabel(series[end].date)}</span></div></section>
     <section className="panel"><h2>Daily SKU decisions</h2><div className="scroll"><table><thead><tr>{['Product','Available','Sold','Remaining','Arrived','Ordered'].map(v=><th key={v}>{v}</th>)}</tr></thead>
     <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]} <small>SKU {r.id}{r.paused?' · paused':''}</small></th>{[r.available,r.sold,r.remaining,r.arrived,r.order].map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></section>

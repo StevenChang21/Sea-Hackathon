@@ -12,7 +12,7 @@ function App() {
     return () => window.removeEventListener('hashchange', navigate);
   }, []);
   const model = route === '#/model';
-  return <><header><div className="brand"><span className="bag" aria-hidden="true">K</span><b>Kedai Stockroom</b></div><span>Malaysia · Seller Centre</span></header>
+  return <><header><div className="brand"><img src="./nadi.svg" width="39" height="39" alt=""/><b className="wordmark">Nadi</b></div><span>Malaysia · Seller Centre</span></header>
     <nav aria-label="Simulator pages"><div><a aria-current={!model?'page':undefined} href="#/">Baseline simulator</a><a aria-current={model?'page':undefined} href="#/model">Model simulator</a></div></nav>
     {model ? <ModelRoom/> : <Stockroom/>}</>;
 }
