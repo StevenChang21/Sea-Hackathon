@@ -3,7 +3,7 @@ import {sellers} from './sellers';
 import {makeWorld, policies, simulate} from './simulation';
 const cash = n => 'RM ' + Math.round(n).toLocaleString('en-MY');
 const dateLabel = date => new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
-const colors = ['#cc471e','#356ab4','#346957','#913b69'];
+import {CostChart,DemandChart} from './Charts';
 const explanations = {
   fixed: 'Add remaining listing stock to units already on order. At 10 units or fewer, request 25. Above 10, order zero. For example, 4 remaining + 6 incoming triggers an order; 4 + 7 does not.',
   average: 'Average up to seven days of observed sales, including zero-sales days. Target enough units for the delivery lead time plus three days, then order the gap after counting remaining and incoming units.',
@@ -38,7 +38,7 @@ export default function Stockroom({settings}) {
     const timer = setTimeout(() => setStep(step + 1), 3000 / speed);
     return () => clearTimeout(timer);
   }, [playing, day, step, end, speed]);
-  const max = runs ? Math.max(1,...Object.values(runs).map(s => s[end].cost)) : 1;
+
   return <>
     <main><div className="intro"><p className="eyebrow">BASELINE SIMULATOR</p><h1>Inventory simulator</h1>
     <p>Replay a seller’s trading day and compare replenishment decisions on identical demand.</p></div>
@@ -51,12 +51,10 @@ export default function Stockroom({settings}) {
     <aside className="rule"><strong>{policies[key].label}</strong><p>{explanations[key]}</p></aside>
     {error && <p role="alert">{error}</p>}{!day && !error && <p role="status">Preparing replay…</p>}
     {day && <><div className="metrics">{[['Cumulative cost',cash(day.cost)],['Stockout SKU-days',day.downtime],['Units ordered',day.ordered],['Demand filled · target ≥ '+settings.fillTarget+'%',day.demand?(100*day.sold/day.demand).toFixed(1)+'%':'—'],['Stockout rate · target ≤ '+settings.stockoutTarget+'%',(100*day.downtime/day.skuDays).toFixed(1)+'%']].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
-    <section className="panel"><div className="heading"><div><p className="eyebrow">POLICY COMPARISON</p><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
-    <div className="legend">{policyEntries.map(([k,p],i)=><span key={k}><i style={{background:colors[i%4]}}/>{p.label}</span>)}</div>
-    <svg viewBox="0 0 900 150" role="img" aria-label="Cumulative cost curves up to the selected day"><title>Policy cost in RM</title>{[15,70,130].map(y=><line key={y} x1="0" x2="900" y1={y} y2={y} stroke="#d8e4da"/>)}
-    {policyEntries.map(([k],i)=><polyline key={k} fill="none" strokeWidth={k===key?4:2} stroke={colors[i%4]} points={runs[k].slice(0,step+1).map((d,j)=>[(j/end)*888+4,130-d.cost/max*117].join(',')).join(' ')}/>)}<circle cx={step/end*888+4} cy={130-day.cost/max*117} r="4" fill="#182e24"/></svg>
+    <div className="analytics-grid"><section className="panel"><div className="heading"><div><p className="eyebrow">POLICY COMPARISON</p><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
+    <CostChart runs={runs} entries={policyEntries} selected={key} step={step} formatDate={dateLabel}/>
     <label className="timeline">Replay day {step+1} of {end+1}<input aria-label="Replay day" type="range" min="0" max={end} value={step} onChange={e=>seek(Number(e.target.value))}/></label>
-    <div className="axis"><span>{dateLabel(series[0].date)}</span><span>{dateLabel(series[end].date)}</span></div></section>
+    <div className="axis"><span>{dateLabel(series[0].date)}</span><span>{dateLabel(series[end].date)}</span></div></section><section className="panel"><DemandChart day={day} target={settings.fillTarget}/></section></div>
     <section className="panel"><h2>Daily SKU decisions</h2><div className="scroll"><table><thead><tr>{['Product','Available','Sold','Remaining','Arrived','Ordered'].map(v=><th key={v}>{v}</th>)}</tr></thead>
     <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]} <small>{r.reason} · SKU {r.id}{r.paused?' · paused':''}</small></th>{[r.available,r.sold,r.remaining,r.arrived,r.order].map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table></div></section>
     <section className="panel"><h2>Scoreboard through {dateLabel(day.date)}</h2><div className="scroll"><table><thead><tr><th>Policy</th><th>Total cost</th><th>Stockout SKU-days</th><th>Units ordered</th></tr></thead><tbody>{policyEntries.map(([k,p])=><tr key={k}><th>{p.label}</th><td>{cash(runs[k][step].cost)}</td><td>{runs[k][step].downtime}</td><td>{runs[k][step].ordered}</td></tr>)}</tbody></table></div></section>
