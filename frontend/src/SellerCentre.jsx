@@ -27,7 +27,8 @@ export function SellerHeader({page,shop,overviewDate}) {
   const links = [
     ['Dashboard',sellerLink('/',shop),home],
     ['Inventory',page==='/inventory' ? location.hash : sellerLink('/inventory',shop,home ? {date:overviewDate} : {}),page==='/inventory'],
-    ['Evaluations',sellerLink('/comparison',shop),page==='/comparison' || page?.startsWith('/evaluation') || page==='/model' || page==='/model/sandbox'],
+    ['Live comparison',sellerLink('/model',shop),page==='/model' || page==='/model/sandbox'],
+    ['Evaluations',sellerLink('/comparison',shop),page==='/comparison' || page?.startsWith('/evaluation')],
     ['Settings',sellerLink('/dashboard',shop),page==='/dashboard']
   ];
   return <header className="market-header"><div className="seller-bar">

@@ -58,7 +58,7 @@ function App() {
     <SellerHeader page={page} shop={shop} overviewDate={params.get('date') || sellers[shop].fixture.horizon.end}/>
     {home ? <SellerHome key={shop} shop={shop} settings={settings} params={params}/> : catalog ? <Catalog query={params.get('q') || ''}/> : report ? <ReportPage><nav className="report-links" aria-label="Evaluation reports">
       {reports.map(item=><a key={item.path} href={sellerLink(item.path,shop)} aria-current={item===report?'page':undefined}>{item.label}</a>)}
-    </nav></ReportPage> : dashboard ? <Merchant shop={shop} settings={settings} draft={settingsDraft} setDraft={setSettingsDraft} onSave={setSettings}/> : sandbox ? <ModelRoom settings={settings} shop={shop}/> : model ? <SupplierWeek shop={shop}/> :
+    </nav></ReportPage> : dashboard ? <Merchant shop={shop} settings={settings} draft={settingsDraft} setDraft={setSettingsDraft} onSave={setSettings}/> : sandbox ? <ModelRoom key={shop} settings={settings} shop={shop}/> : model ? <SupplierWeek shop={shop}/> :
       <Stockroom key={initialPolicy} initialPolicy={initialPolicy} settings={settings} shop={shop} initialDate={params.get('detailDate') || params.get('date')} selectedSku={params.get('sku')}/>}</div>;
 }
 function sellersIndex(value, fallback) {

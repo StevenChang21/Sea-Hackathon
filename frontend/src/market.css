@@ -132,7 +132,7 @@
   .balance-strip {grid-template-columns:repeat(2,1fr);row-gap:16px;}
   .balance-strip>div:nth-child(odd) {padding-left:0;border-left:0;}
   .balance-strip dt {font-size:12px;}
-  .market-header .seller-nav {gap:18px;}.market-header .seller-nav a {font-size:13px;}
+  .market-header .seller-nav {flex-wrap:wrap; gap:0 14px;}.market-header .seller-nav a {font-size:13px;}
   .workspace.market-workspace {--page-top:20px; --panel-inset:14px; --section-title:18px;}
   .ledger-scroll th,.ledger-scroll td {padding:8px 5px; font-size:12px;}
   .ledger-scroll tr>*:first-child {padding-left:var(--panel-inset);width:auto;}
@@ -143,6 +143,5 @@
 }
 @media(max-width:390px){
   .stock-status {font-size:11px;}.stock-status::before {margin-right:3px;}
-  .market-header .seller-nav {gap:13px;}
   .store-identity select {max-width:190px;}
 }
