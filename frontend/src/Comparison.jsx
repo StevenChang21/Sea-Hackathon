@@ -75,7 +75,9 @@ function DatasetReport({dataset, picker}) {
     </tr></thead><tbody>{report.seeds.map(item => <tr key={item.seed}>
       <th scope="row">{item.seed}</th>
       {arms.map(arm => <td key={arm}>{item.arms[arm].total_cost === null ? "—" : money.format(item.arms[arm].total_cost)}
-        <small>{item.arms[arm].status}{item.arms[arm].partial_costs ? " · partial cost" : ""}</small></td>)}
+        <small>{item.arms[arm].status}
+          {item.arms[arm].status === "Incomplete" && item.arms[arm].known_breach && " · seven-day NFR breach"}
+          {item.arms[arm].partial_costs ? " · partial cost" : ""}</small></td>)}
       <td>{item.outcome}{item.affected.length > 0 && <small>{item.affected.join(", ")}</small>}</td>
     </tr>)}</tbody></table></div>
     <div className="score-header selection"><h2>{scenario === opening ? "2 December reorder · SKU C" : "Run details"}</h2>
@@ -89,8 +91,13 @@ function DatasetReport({dataset, picker}) {
     {arms.map(arm => {
       const score = row.arms[arm];
       if (!score.issues.length && !score.missing_dates.length) return null;
-      return <p role="status" key={arm}>{arm} · {score.issues.join(" ")}
-        {score.missing_dates.length > 0 && ` Daily fulfilment counts unavailable on ${score.missing_dates.length} dates (${score.missing_dates[0]} to ${score.missing_dates.at(-1)}).`}</p>;
+      return <div key={arm}>
+        {score.issues.length > 0 && <p role="status">{arm} · {score.issues.join(" ")}</p>}
+        {score.missing_dates.length > 0 && <details>
+          <summary>{arm} · Dates missing daily fulfilment counts ({score.missing_dates.length})</summary>
+          <p>{score.missing_dates.join(", ")}</p>
+        </details>}
+      </div>;
     })}
     {scenario === opening && <>
       <ReplayDecisions group={data.replay.seeds[seed]} />

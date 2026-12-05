@@ -56,16 +56,17 @@ class SingleRunScoreTests(unittest.TestCase):
         self.assertEqual(self.score()["windows"][-1]["nfr"], 0)
 
     def test_missing_date_and_missing_counts(self):
-        self.run_data["days"].pop(3)
+        self.run_data["days"].pop(0)
         del self.run_data["days"][-1]["total_orders"]
         self.run_data["days"].reverse()
         score = self.score()
         self.assertEqual((score["arm"], score["status"]), ("context", "Incomplete"))
-        self.assertEqual(score["missing_dates"], ["2026-06-04", "2026-06-08"])
-        self.assertNotIn("2026-06-04", score["daily_orders"])
+        self.assertEqual(score["missing_dates"], ["2026-06-01", "2026-06-08"])
+        self.assertNotIn("2026-06-01", score["daily_orders"])
         self.assertEqual(score["daily_orders"]["2026-06-08"], {"total_orders": None, "non_fulfilled_orders": 0})
-        self.assertEqual(score["daily_orders"]["2026-06-01"], {"total_orders": 2, "non_fulfilled_orders": 1})
+        self.assertEqual(score["daily_orders"]["2026-06-02"], {"total_orders": 2, "non_fulfilled_orders": 0})
         self.assertTrue(score["partial_costs"])
+        self.assertIsNone(score["downtime_minutes"])
         self.assertEqual(score["windows"][-1]["status"], "Incomplete")
         self.assertIsNone(score["windows"][-1]["nfr"])
 
