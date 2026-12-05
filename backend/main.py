@@ -13,7 +13,7 @@ COMPARISON_BUNDLES = {
     "registered": ROOT / "runs" / "registered-baselines.json.gz",
     "next-day": ROOT / "runs" / "next-day-baselines.json.gz",
     "buyer-orders-offline": ROOT / "runs" / "campaign-suite-offline-buyer-orders.json.gz",
-    "buyer-orders-live": ROOT / "runs" / "S3-seed-1-gpt-5-mini-buyer-orders.json.gz",
+    "buyer-orders-live": ROOT / "runs" / "S3-seeds-1-5-gpt-5-mini-buyer-orders.json.gz",
 }
 
 app = FastAPI()
