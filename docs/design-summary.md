@@ -160,18 +160,25 @@ For Test 4, save the ID and exact version of each Record supplied to the agent a
 
 Open **Live comparison** and choose **Play week**. The left pane follows the Control arm with its recent Episode log. The right follows the Context arm with the same stock policy and its saved Records. Playback pauses on 3 December so the presenter can compare the repeat question with the original seller disclosure. Choose **Continue** to play through to the weekly scorecard. Select any date to revisit it.
 
-The original supplier-cap example covers 1–3 December. For this recorded week, an offline simulation repeats that example’s daily buyer counts (60, 8, 42) through 7 December. Both arms start with 102 units of one product, a one-day recent log and the same supplier. Run `python -m backend.supplier_week` from the repository root to reproduce the bundled replay.
+The recorded week uses the first seven days of the 30-day supplier-cap calendar. Daily buyer counts are 60, 8, 42, 73, 13, 5 and 29. Both monthly buyer calendars are fixed before either agent runs. Both arms start with 102 units, a one-day recent log, next-morning delivery and a two-unit safety-stock target. Run `python -m backend.supplier_week` to reproduce it.
 
-| Stop | What to show | What to say |
-|---|---|---|
-| 1 Dec · First order | Both agents propose 18 units before checking the cap. Both ask the seller and order 15. | “The supplier will accept at most 15 units per order. Both agents hear that from the seller today. Watch what happens the next time they need that answer.” |
-| 2 Dec · Delivery | The 15 units arrive. Eight sell. Neither agent places an order. | “It’s a quiet day. The shop has enough stock, so neither agent needs to interrupt the seller.” |
-| 3 Dec · The cap matters again | After 42 sales, seven units remain. Control asks about the cap again. Context uses the seller’s dated answer. Both order 15. | “Same shelf, same order. On the left, the seller has to answer again. On the right, the agent can show where it got the answer.” |
-| 4 Dec · A sellout hides demand | On the graph, show the prior estimate of 25 and observed sales of 22, then select **Reveal simulated demand**. | “Both agents estimated 25 units before the shop opened. All 22 available units sold. We can see that buyers wanted 60 because we’re judging the simulation. The agents only saw the sellout.” |
-| 5–6 Dec · Another interruption | Control asks about the cap again on 5 Dec. Context uses the existing answer. Both submit one unit that day. | “Even a small order can prompt a repeat check. By the weekend, our agent has spared the seller two interruptions.” |
-| 7 Dec · Weekly result | Over four relevant later reviews, Control repeats the question twice and Context never repeats it. Each earns RM759.75 simulated profit, incurs RM640.25 stock decision cost and records 0 non-fulfilled orders out of 156 placed. | “The seller earned the same profit, placed the same restocks and answered two fewer questions. That’s the improvement we measured this week.” |
+| Stop | What to show the judges |
+|---|---|
+| 1 Dec · First order | The agents see 60 sales and 42 units left. They forecast 60 for tomorrow and want two units in reserve, so the proposed order is 20. The seller confirms a cap of 15. |
+| 3 Dec · Supplier memory | After 42 sales, seven units remain. Control asks again. Our agent recalls the seller’s 1 Dec answer. Both order 15. |
+| 4 Dec · Forecast versus demand | Both agents forecast 25 at the previous close. The graph shows 73 buyers and 22 sales. The agents observe a sellout of 22. Only the judge sees the 73. |
+| 6–7 Dec · Restock recovery | On 6 Dec only five units sell, leaving ten at close. Both order one. On 7 Dec all 11 available units sell. Both forecast at least 11 and order 13 including their reserve. |
+| 7 Dec · Weekly result | Each arm fulfils 161 orders, earns RM781.50, incurs RM368.50 in stock decision cost and records zero non-fulfilled orders. Control repeats the cap question three times in five later reviews. Our agent remembers the answer each time. |
 
-If a judge asks how stockouts can coexist with 0% non-fulfilment, point to the cost breakdown. Buyers who arrive after a sellout cannot place an order. Their unmet demand accounts for RM620 in lost margin. The remaining RM20.25 is RM5.25 in holding cost and RM15 in restock fees.
+The orange dashed line on each demand graph shows simulated demand through the selected day. The forecast for that date comes from the previous close. The note below the graph gives the next forecast before the replay reveals the next day’s buyers. A genuine zero-sales day with stock available contributes to the estimate. An empty shelf gives no evidence of zero demand. When there is no usable forecast, the reserve still allows the shop to reopen subject to supplier rules and seller permissions.
+
+#### The 30-day replays
+
+**Supplier cap.** Buyer demand reaches 96 on 12 Dec and drops to four on 17 Dec. On the peak day both agents sell all 15 available units. Their next order is also capped at 15. Across the month, 1,100 buyers arrive. Both arms fulfil 475 orders and earn RM2,281.85 profit. Control repeats the cap question 14 times and the Context arm repeats it zero times.
+
+**Ordinary demand.** On 4 Dec Control orders six units and the Context arm orders five. On 5 Dec eight buyers arrive. Control sells eight units and the Context arm sells seven. A later surge brings 18 buyers on 12 Dec, followed by a lull with one buyer on 17 Dec. Across the month, 157 buyers arrive. Control fulfils 135 orders and earns RM595.55. The Context arm fulfils 136 and earns RM603.65.
+
+Run `python -m backend.supplier_week --months` to reproduce both monthly recordings.
 
 ## 7. Build plan
 

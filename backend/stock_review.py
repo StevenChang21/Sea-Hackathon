@@ -6,6 +6,7 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from uuid import uuid4
 
@@ -69,6 +70,7 @@ class ClosingReview:
     seller_answers: tuple[dict, ...] = ()
     seller_relevance: tuple[dict, ...] = ()
     demand_reassessment: dict | None = None
+    forecast_units: Fraction | int | None = None
 
 
 class StockReviewSimulator:
@@ -84,10 +86,13 @@ class StockReviewSimulator:
                  unit_margin: Decimal = Decimal("1"), arm: str = "control",
                  run_id: str | None = None, record_path: str | Path = "runs/stock-review.sqlite3",
                  history_days: int = 14, model: ReviewModel = propose_review,
-                 review_supplier_cap: bool = False,
+                 review_supplier_cap: bool = False, safety_stock_units: int = 0,
                  seller: Callable[[date, str, str], SellerAnswer | None] | None = None):
         if arm not in ("control", "context") or history_days < 0:
             raise ValueError("Use a control or context arm and a nonnegative history allowance.")
+        if safety_stock_units < 0:
+            raise ValueError("Safety stock must be nonnegative.")
+        self.safety_stock_units = safety_stock_units
         self.run_id = str(uuid4()) if run_id is None else run_id
         self.store = RecordStore(record_path) if arm == "context" else None
         self.history_days = history_days
@@ -151,9 +156,20 @@ class StockReviewSimulator:
                 revision_citations = [*revision_citations, candidate["supersedes"]]
                 context["demand_revision"] = reassessment
         evidence, history, demand_estimate = ordinary_demand_inputs(self.day, visible, recent, pending or records)
+        forecast = demand_estimate.daily_mean
+        if self.safety_stock_units:
+            # Recent stock-limited sales are a floor when today's shelf sells out or exact evidence is missing.
+            if forecast is None or visible["demand_type"] == "lower_bound":
+                lower_bound = next((row["units_sold"] for row in reversed(evidence)
+                                    if row["demand_type"] == "lower_bound" and not row["stock_cancellation"]), 0)
+                if lower_bound and (forecast is None or lower_bound > forecast):
+                    forecast = lower_bound
+            context.update(safety_stock_units=self.safety_stock_units,
+                           next_day_forecast=str(forecast) if forecast is not None else None)
         decision = decide(self.day, history, (), stock, {"lead_time": 1, "supplier_cap": None},
-                          at_close=True, demand_estimate=demand_estimate)
-        economics = dict(expected_demand=demand_estimate.daily_mean, closing_stock=closing_stock,
+                          at_close=True, demand_estimate=replace(demand_estimate, daily_mean=forecast),
+                          safety_stock_units=self.safety_stock_units)
+        economics = dict(expected_demand=forecast or 0, closing_stock=closing_stock,
                          unit_margin=self.unit_margin, holding_cost=self.holding_cost_per_unit_day,
                          order_fee=self.order_fixed_cost)
         context["policy_proposal"] = asdict(decision)
@@ -239,7 +255,7 @@ class StockReviewSimulator:
                                decision, submitted, accepted, fee, tuple(attempts), visible,
                                tuple(records), tuple(cited), tuple(written), tuple(discarded),
                                demand_estimate, tuple(evidence),
-                               tuple(questions), tuple(answers), tuple(relevance), reassessment)
+                               tuple(questions), tuple(answers), tuple(relevance), reassessment, forecast)
         self._episodes = [*recent, {"observation": visible, "decision": asdict(decision),
                                     "supplier_responses": responses, "seller_questions": questions,
                                     "seller_answers": answers, "restock_fee": str(fee)}]

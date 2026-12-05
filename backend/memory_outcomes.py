@@ -94,6 +94,7 @@ def matched_example(scenario_id, *, settings=None, model=propose_review, model_n
                 run_id=hashlib.sha256(f"{world_id}/{arm}".encode()).hexdigest() if model is propose_review else None,
                 history_days=settings["history_days"], authorized_units=world["authorized_units"],
                 record_path=Path(folder) / f"{arm}.db", supplier=supplier, model=model,
+                safety_stock_units=settings.get("safety_stock_units", 0),
                 review_supplier_cap=settings.get("review_supplier_cap", False), seller=seller, **RATES)
             days, reviews, failed_orders = [], [], []
             for day, buyers in zip(calendar, settings["one_unit_buyers"], strict=True):
