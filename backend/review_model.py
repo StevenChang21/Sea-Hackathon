@@ -10,7 +10,9 @@ ReviewModel = Callable[[str, dict], dict]
 
 REVIEW_PROMPT = """Review a seller's visible stock evidence. Return one JSON object:
 {"records": [], "cited_records": [], "question": null}.
-During phase "review", cite applicable Record versions by copying their exact "ref".
+During "review", populate "cited_records" only with applicable ref values copied from
+the input records[].ref. If the input has no Records, return "cited_records": [].
+A sales observation ID belongs in the "evidence" of a supported proposal only.
 During "supplier_response", a new MOQ requires a response explicitly rejecting this SKU for
 reason below_moq with a minimum above the submission.
 Use {"kind":"supplier_moq","claim":{"minimum":12},"evidence":["<current response id>"],

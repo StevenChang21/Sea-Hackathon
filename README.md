@@ -114,15 +114,17 @@ Its submission and acceptance fields are null, and the fee is zero.
 
 ### Check a live OpenAI stock review
 
-Use the Terminal where you exported the server-side `OPENAI_API_KEY` for the API project holding the promotion. From the integration checkout with the backend environment active, run the following command if the project has access to `gpt-4.1-mini`. Otherwise substitute a Responses model ID available to that project. [OpenAI API key setup](https://developers.openai.com/api/docs/quickstart)
+Use the Terminal where you exported the server-side `OPENAI_API_KEY` for the API project holding the promotion. From the integration checkout with the backend environment active, run the following command if the project has access to `gpt-5-mini`. Otherwise substitute a Responses model ID available to that project. [OpenAI API key setup](https://developers.openai.com/api/docs/quickstart)
 
 ```sh
-python -m backend.live_stock_review --model gpt-4.1-mini > live-stock-review.json
+python -m backend.live_stock_review --model gpt-5-mini > live-stock-review.json
 ```
 
-The command makes one generation per arm with the same model, prompt and visible-input format. An offline setup review gives both arms a seller's dated minimum order quantity. The context arm retains the Record for the live review. Each request allows up to 1,024 output tokens and disables automatic retries.
+The command makes one generation per arm with the same model, prompt and visible-input format. An offline setup review gives both arms a seller's dated minimum order quantity. The context arm retains the Record for the live review. Each request allows up to 1,024 output tokens and disables automatic retries. With `gpt-5-mini`, both arms use minimal reasoning effort.
 
-On success the JSON report has `status: "completed"`. Each arm shows its response ID, actual response model, completed proposal and API-reported input, output and total tokens. The separate `simulated_seller_profit_rm` covers the live review day only and equals units sold × unit margin less holding cost and restock fees. A failure exits nonzero and prints guidance to stderr. The JSON includes the failure hint, any reported usage and, for an API status error, its HTTP status and recognized error code when available. Running the command again can incur additional API usage. Offline replay and ordinary tests run without an API key.
+The report has `status: "completed"` when both proposals pass validation. Each arm reports the API's `response_status`, response ID, actual model, proposal and API-reported input, output and total tokens. The simulator marks each reviewed proposal's `proposal_status` as `accepted` or `rejected`. In either case, `simulated_seller_profit_rm` covers the review day and equals units sold × unit margin less holding cost and restock fees.
+
+If the simulator rejects the control proposal, the command records the reason, runs the context review and exits nonzero. A transport, authentication or quota error stops further requests. The JSON includes diagnostics and any reported usage, and stderr provides operator guidance. Running the command again can incur additional API usage. Offline replay and ordinary tests run without an API key.
 
 ## Replay one demand Record and compare full closing-review Runs
 

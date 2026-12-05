@@ -58,10 +58,12 @@ def review_arm(arm, model, record_path, result):
 
     simulator.model = generate
     review = simulator.run_day(demand=713)
-    if review.discarded_proposals:
-        raise LiveReviewError("The stock review discarded a proposal. " + " ".join(review.discarded_proposals))
     profit = review.units_sold * simulator.unit_margin - review.holding_cost - review.restock_fee
-    result.update(status="completed", simulated_seller_profit_rm=str(profit))
+    result["simulated_seller_profit_rm"] = str(profit)
+    if review.discarded_proposals:
+        result["proposal_status"] = "rejected"
+        raise LiveReviewError("The stock review discarded a proposal. " + " ".join(review.discarded_proposals))
+    result.update(status="completed", proposal_status="accepted")
 
 
 def failure_hint(exc):
@@ -113,6 +115,9 @@ def main(argv=None, *, http_client=None):
                                     "invalid_value", "invalid_request_error", "context_length_exceeded"):
                         result["api_error_code"] = exc.code
                 print(f"{arm} review failed. {hint}", file=sys.stderr)
+                if result.get("proposal_status") == "rejected":
+                    continue
+                result["proposal_status"] = "not_reviewed"
                 break
     completed = all(r["status"] == "completed" for r in report["arms"].values())
     report["status"] = "completed" if completed else "failed"

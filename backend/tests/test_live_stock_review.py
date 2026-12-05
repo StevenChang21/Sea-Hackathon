@@ -83,6 +83,47 @@ class LiveStockReviewTests(unittest.TestCase):
         self.assertNotIn(KEY, str(requests) + out + err)
         self.assertNotRegex(str(requests) + out + err, r"\b713\b")
 
+    def test_rejected_sellout_range_and_valid_context_both_keep_their_receipts(self):
+        for cite_sales, reason in ((True, "not supplied"), (False, "exact observations")):
+            with self.subTest(cite_sales=cite_sales):
+                calls = []
+
+                def reply(request):
+                    body = json.loads(request.content)
+                    context = json.loads(body["input"][1]["content"])
+                    arm = "control" if not calls else "context"
+                    calls.append(arm)
+                    data = response(arm, body)
+                    if arm == "control":
+                        observation = context["observation"]
+                        self.assertEqual(observation["demand_type"], "lower_bound")
+                        sales_id = observation["id"]
+                        record = {"kind": "ordinary_demand", "claim": {"expected_range": [10, 10]},
+                                  "evidence": [sales_id], "confidence": "high",
+                                  "decision_impact": {"decision": "ordinary_restock", "sku": "A",
+                                                      "closing_stock": 0, "proposed_units": 10},
+                                  "falsifier": "Later exact sales contradict this range."}
+                        proposal = {**PROPOSAL, "records": [record], "cited_records": [sales_id] if cite_sales else []}
+                        data["output"][0]["content"][0]["text"] = json.dumps(proposal)
+                    return httpx.Response(200, json=data)
+
+                code, out, err = invoke(reply)
+                self.assertEqual(calls, ["control", "context"])
+                self.assertNotEqual(code, 0)
+                self.assertIn(reason, err)
+                report = json.loads(out)
+                self.assertEqual(report["status"], "failed")
+                control, context = report["arms"]["control"], report["arms"]["context"]
+                self.assertIn(reason, control["failure_hint"])
+                self.assertEqual(control["proposal"]["records"][0]["claim"], {"expected_range": [10, 10]})
+                self.assertEqual(len(context["proposal"]["cited_records"]), 1)
+                for result, status, acceptance, total in ((control, "failed", "rejected", 98),
+                                                           (context, "completed", "accepted", 116)):
+                    self.assertEqual((result["response_status"], result["status"], result["proposal_status"]),
+                                     ("completed", status, acceptance))
+                    self.assertEqual(result["api_usage"]["total_tokens"], total)
+                    self.assertEqual(result["simulated_seller_profit_rm"], "40.00")
+
     def test_incomplete_context_generation_preserves_reported_usage_and_fails_the_pair(self):
         calls = []
 
@@ -172,7 +213,7 @@ class LiveStockReviewTests(unittest.TestCase):
                     self.assertIn(reason, result["failure_hint"])
                     self.assertIn(reason, err)
                     self.assertEqual(result["api_usage"]["total_tokens"], 98 if arm == "control" else 116)
-                    self.assertNotIn("simulated_seller_profit_rm", result)
+                    self.assertEqual(result["simulated_seller_profit_rm"], "40.00")
 
     def test_discarded_seller_question_fails_the_smoke(self):
         def reply(request):

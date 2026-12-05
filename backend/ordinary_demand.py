@@ -13,7 +13,8 @@ During "review" you may propose an ordinary_demand Record when dated visible sal
 can inform a future ordinary restock. Cite exact sales observation IDs in "evidence".
 Copy the minimum and maximum of the cited fully available days into
 "claim":{"expected_range":[low,high]}. Sellouts give a lower bound; all-day
-unavailability gives unknown demand. Neither is an exact observation.
+unavailability gives unknown demand. Only a fully available day supplies exact sales.
+If no visible day has exact sales, return "records": [] during "review", even after a sellout.
 Identify a decision the evidence could change after recent exact days expire:
 "decision_impact":{"decision":"ordinary_restock","sku":"<current SKU>",
 "closing_stock":0,"proposed_units":<mean exact units rounded up>}.
