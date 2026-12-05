@@ -1,0 +1,101 @@
+"""Collect fresh runs from an explicit producer, or rebuild the handoff fixture."""
+
+import argparse
+import copy
+import gzip
+import importlib
+import json
+from datetime import date, timedelta
+from pathlib import Path
+
+from .comparison import CAMPAIGN, REVISION, ROOT, SCENARIOS, CapturedRun, Suite, compare
+from .replay import SAMPLE as REPLAY_FIXTURE
+
+
+def fixture_run(config, seed, arm):
+    """Synthetic daily outcomes for score/replay acceptance tests, not model output."""
+    scenario = config["id"]
+    arm_index = config["arms"].index(arm)
+    target = {
+        "control": [130, 120, 110, 140, 120],
+        "context": [100, 120, 120, 100, 100],
+        "deterministic": [110, 125, 105, 115, 100],
+        "oracle": [100, 100, 90, 110, 95],
+    }[arm][seed - 1]
+    if scenario == SCENARIOS[0]:
+        target = 100
+    elif scenario == SCENARIOS[2] and arm == "context":
+        target += 60
+
+    start, end = (date.fromisoformat(config["horizon"][key]) for key in ("start", "end"))
+    days = []
+    for offset in range((end - start).days + 1):
+        day = start + timedelta(days=offset)
+        if scenario == SCENARIOS[2] and seed == 5 and arm == "control" and offset == 7:
+            continue
+        days.append(dict(date=day.isoformat(), total_orders=10,
+                         non_fulfilled_orders=1 if scenario == CAMPAIGN and seed == 5
+                         and arm == "context" and offset < 7 else 0,
+                         restock_orders=target // 20 if offset == 0 else 0,
+                         closing_stock_units=(target % 20) * 20 if offset == 0 else 0,
+                         lost_units_by_sku={}, listing_downtime_minutes=0))
+
+    entries = json.loads(REPLAY_FIXTURE.read_bytes())["decisions"]
+    opening = next(d for d in entries if d["seed"] == seed and d["arm"] == arm)
+    history, decisions = [], []
+    for day in ("2026-09-09", "2026-12-02"):
+        final = day == "2026-12-02" and scenario == CAMPAIGN
+        qty = opening["orderQty"] if final else seed + arm_index
+        observation = dict(units_sold=seed, listing_stock_start=12, listing_paused=False)
+        view = None
+        if arm in ("control", "context"):
+            view = dict(**observation, history=list(history),
+                        available_records=opening["available_records"] if final else [])
+        decisions.append(dict(date=day, sku="C", orderQty=qty, model_input=view,
+                              cited_records=opening["cited_records"] if final else []))
+        history.append(dict(date=day, sku="C", arm=arm, orderQty=qty, **observation))
+    return dict(scenario_id=scenario, arm=arm, seed=seed, days=days, decisions=decisions,
+                world_id=f"fixture/{scenario}/{seed}")
+
+
+def collect(producer, source):
+    runs = []
+    for name in SCENARIOS:
+        config = json.loads((ROOT / "scenarios" / f"{name}.json").read_bytes())
+        for seed in config["seeds"]:
+            for arm in config["arms"]:
+                run = CapturedRun.model_validate(producer(copy.deepcopy(config), seed, arm))
+                if (run.scenario_id, run.seed, run.arm) != (name, seed, arm):
+                    raise ValueError(f"Runner returned the wrong run for {name}/{seed}/{arm}.")
+                runs.append(run)
+    suite = Suite(source=source, scenario_revision=REVISION, runs=runs)
+    compare(suite)
+    return suite
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--fixture", action="store_true")
+    mode.add_argument("--runner", metavar="MODULE:FUNCTION", help="Team's simulator runner")
+    parser.add_argument("--output", type=Path, required=True, help="New .json or .json.gz file")
+    args = parser.parse_args()
+    if args.output.exists():
+        parser.error("Choose a new output file to preserve existing captures.")
+    producer = fixture_run
+    if args.runner:
+        module, separator, function = args.runner.partition(":")
+        if not separator:
+            parser.error("Specify the runner as MODULE:FUNCTION.")
+        producer = getattr(importlib.import_module(module), function)
+    suite = collect(producer, "fixture" if args.fixture else "saved-run")
+    payload = suite.model_dump_json().encode()
+    if args.output.suffix == ".gz":
+        payload = gzip.compress(payload, mtime=0)
+    with args.output.open("xb") as stream:
+        stream.write(payload)
+    print(f"Saved {len(suite.runs)} {suite.source} runs to {args.output}")
+
+
+if __name__ == "__main__":
+    main()
