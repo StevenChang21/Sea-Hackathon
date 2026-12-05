@@ -1,0 +1,79 @@
+import hashlib
+import subprocess
+import sys
+import unittest
+
+from pydantic import ValidationError
+
+from backend.comparison import CAMPAIGN, ROOT, SAMPLE, ModelInput, compare, read_suite
+
+
+class ComparisonTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.suite = read_suite(SAMPLE)
+        cls.report = compare(cls.suite)
+
+    def test_registered_matrix_and_hand_calculated_result(self):
+        self.assertEqual(self.report["source"], "fixture")
+        self.assertEqual(len(self.suite.runs), 60)
+        for scenario in self.report["scenarios"]:
+            self.assertEqual(sum(scenario["outcomes"].values()), 5)
+            for row in scenario["seeds"]:
+                self.assertEqual(set(row["arms"]), {"control", "context", "deterministic", "oracle"})
+        steady, campaign, regime = self.report["scenarios"]
+        self.assertIsNone(steady["gap_closed"])
+        self.assertLess(regime["gap_closed"], 0)
+        self.assertEqual(regime["seeds"][4]["affected"], ["control"])
+        self.assertEqual(str(regime["seeds"][4]["arms"]["control"]["missing_dates"][0]), "2026-06-08")
+        self.assertEqual(campaign["totals"], {"control": 500, "context": 440, "oracle": 400})
+        self.assertEqual(float(campaign["gap_closed"]), 0.6)
+        self.assertEqual(campaign["eligible_seeds"], 4)
+        self.assertEqual([row["outcome"] for row in campaign["seeds"]],
+                         ["Context win", "Tie", "Control win", "Context win", "Breach"])
+        self.assertEqual(campaign["seeds"][4]["affected"], ["context"])
+        self.assertTrue(all(not seed["errors"] for seed in self.report["replay"]["seeds"].values()))
+
+    def test_both_breach_and_missing_oracle(self):
+        suite = self.suite.model_copy(deep=True)
+        suite.runs = [r for r in suite.runs if not (r.scenario_id == CAMPAIGN and r.seed == 1 and r.arm == "oracle")]
+        control = next(r for r in suite.runs if r.scenario_id == CAMPAIGN and r.seed == 5 and r.arm == "control")
+        for day in control.days[:7]:
+            day.non_fulfilled_orders = 1
+        campaign = compare(suite)["scenarios"][1]
+        self.assertEqual(campaign["eligible_seeds"], 3)
+        self.assertEqual(campaign["seeds"][0]["outcome"], "Context win")
+        self.assertIsNone(campaign["seeds"][0]["arms"]["oracle"]["total_cost"])
+        self.assertEqual(campaign["seeds"][4]["affected"], ["control", "context"])
+        self.assertEqual(campaign["outcomes"]["Breach"], 1)
+
+    def test_missing_decision_affects_score_and_replay(self):
+        suite = self.suite.model_copy(deep=True)
+        run = next(r for r in suite.runs if r.scenario_id == CAMPAIGN and r.seed == 1 and r.arm == "context")
+        run.decisions.pop()
+        report = compare(suite)
+        self.assertEqual(report["scenarios"][1]["seeds"][0]["outcome"], "Incomplete")
+        self.assertIn("Missing context", report["replay"]["seeds"][1]["errors"][0])
+
+    def test_model_input_boundary_and_cross_arm_history(self):
+        suite = self.suite.model_copy(deep=True)
+        run = next(r for r in suite.runs if r.scenario_id == CAMPAIGN and r.seed == 1 and r.arm == "context")
+        view = run.decisions[1].model_input
+        with self.assertRaises(ValidationError):
+            ModelInput.model_validate(view.model_dump() | {"true_demand": 24})
+        view.history[0].arm = "control"
+        row = compare(suite)["scenarios"][1]["seeds"][0]
+        self.assertEqual(row["outcome"], "Incomplete")
+        self.assertIn("history", row["arms"]["context"]["issues"][0])
+
+    def test_unmatched_worlds(self):
+        suite = self.suite.model_copy(deep=True)
+        suite.runs[0].world_id = "different-demand-sequence"
+        with self.assertRaisesRegex(ValueError, "Unmatched worlds"):
+            compare(suite)
+
+    def test_public_command_is_repeatable(self):
+        command = [sys.executable, "-m", "backend.reproduce", "--json"]
+        def digest():
+            return hashlib.sha256(subprocess.check_output(command, cwd=ROOT)).digest()
+        self.assertEqual(digest(), digest())
