@@ -1,4 +1,5 @@
 import hashlib
+import json
 import subprocess
 import sys
 import unittest
@@ -77,3 +78,25 @@ class ComparisonTests(unittest.TestCase):
         def digest():
             return hashlib.sha256(subprocess.check_output(command, cwd=ROOT)).digest()
         self.assertEqual(digest(), digest())
+
+    def test_saved_baseline_demo(self):
+        command = [sys.executable, "-m", "backend.reproduce", "--json", "--bundle",
+                   "runs/S3-seed-1-comparison.json.gz"]
+        report = json.loads(subprocess.check_output(command, cwd=ROOT))
+        self.assertEqual(report["source"], "saved-run")
+        scenario = next(s for s in report["scenarios"] if s["id"] == CAMPAIGN)
+        row = scenario["seeds"][0]
+        self.assertEqual(row["outcome"], "Incomplete")
+        self.assertIsNone(scenario["gap_closed"])
+        decisions = report["replay"]["seeds"]["1"]["decisions"]
+        self.assertEqual(set(decisions), {"deterministic", "oracle"})
+        for arm, cost, qty in [("deterministic", 8972.70, 2), ("oracle", 2147.05, 0)]:
+            score = row["arms"][arm]
+            self.assertEqual(score["total_cost"], cost)
+            self.assertFalse(score["partial_costs"])
+            self.assertEqual(len(score["missing_dates"]), 187)
+            self.assertIsNone(score["downtime_minutes"])
+            self.assertEqual(score["status"], "Incomplete")
+            self.assertEqual(decisions[arm]["orderQty"], qty)
+        for arm in ["control", "context"]:
+            self.assertIsNone(row["arms"][arm]["total_cost"])

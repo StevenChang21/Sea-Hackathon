@@ -21,7 +21,7 @@ class DailyOutcome(BaseModel):
     restock_orders: Count
     closing_stock_units: Count
     lost_units_by_sku: dict[str, Count]
-    listing_downtime_minutes: Count
+    listing_downtime_minutes: Count | None
 
     @model_validator(mode="after")
     def check_order_counts(self):
@@ -83,7 +83,10 @@ def score_run(run: SavedRun) -> dict:
         order_cost += day.restock_orders * rates["order_fixed_cost"]
         holding_cost += day.closing_stock_units * rates["holding_cost_per_unit_day"]
         lost_margin += sum(margins[sku] * units for sku, units in day.lost_units_by_sku.items())
-        downtime += day.listing_downtime_minutes
+        if day.listing_downtime_minutes is None:
+            downtime = None
+        elif downtime is not None:
+            downtime += day.listing_downtime_minutes
 
     calendar = [start + timedelta(days=n) for n in range((end - start).days + 1)]
     missing = {

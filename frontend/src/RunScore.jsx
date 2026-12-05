@@ -44,7 +44,8 @@ export default function RunScore() {
     ["Order cost", money.format(score.order_cost)],
     ["Holding cost", money.format(score.holding_cost)],
     ["Lost margin", money.format(score.lost_margin)],
-    ["Listing downtime", (score.downtime_minutes / 60).toLocaleString("en-MY", { maximumFractionDigits: 2 }) + " SKU-h"],
+    ["Listing downtime", score.downtime_minutes == null ? "Unavailable" :
+      (score.downtime_minutes / 60).toLocaleString("en-MY", { maximumFractionDigits: 2 }) + " SKU-h"],
   ];
   return <main className="evaluation">
     <header className="score-header"><div>

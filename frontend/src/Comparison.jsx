@@ -69,9 +69,15 @@ export default function Comparison() {
       const score = row.arms[arm];
       if (!score.issues.length && !score.missing_dates.length) return null;
       return <p role="status" key={arm}>{arm} · {score.issues.join(" ")}
-        {score.missing_dates.length > 0 && " Missing dates: " + score.missing_dates.join(", ")}</p>;
+        {score.missing_dates.length > 0 && ` Daily fulfilment counts unavailable on ${score.missing_dates.length} dates (${score.missing_dates[0]} to ${score.missing_dates.at(-1)}).`}</p>;
     })}
-    {scenario === opening && <ReplayDecisions group={data.replay.seeds[seed]} />}
+    {scenario === opening && <>
+      <ReplayDecisions group={data.replay.seeds[seed]} />
+      <dl className="score-metrics">{["deterministic", "oracle"].map(arm => {
+        const entry = data.replay.seeds[seed].decisions[arm];
+        return <div key={arm}><dt>{arm} order</dt><dd>{entry ? entry.orderQty + " units" : "Unavailable"}</dd></div>;
+      })}</dl>
+    </>}
     <details><summary>Score breakdown for seed {seed}</summary><div className="window-scroll">
       <table><thead><tr>{["Arm", "Order cost", "Holding cost", "Lost margin", "Downtime (SKU-h)", "Peak penalty"].map(k =>
         <th key={k}>{k}</th>)}</tr></thead><tbody>{arms.map(arm => {
