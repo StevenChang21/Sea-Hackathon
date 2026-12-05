@@ -1,3 +1,4 @@
+import {defaults,guardedQuantity} from './settings.js';
 export function modelUrl(value, origin) {
   if (!value) return '';
   const url = new URL(value, origin);
@@ -7,7 +8,7 @@ export function modelUrl(value, origin) {
   return url.href;
 }
 
-export function remotePolicy(endpoint, signal) {
+export function remotePolicy(endpoint, signal, settings=defaults) {
   return {
     create() {
       const runId = crypto.randomUUID();
@@ -21,7 +22,7 @@ export function remotePolicy(endpoint, signal) {
         if (!response.ok) throw Error('Model API returned HTTP ' + response.status);
         const {orderQty} = await response.json();
         if (!Number.isSafeInteger(orderQty) || orderQty < 0) throw Error('Model API must return a nonnegative integer orderQty.');
-        return orderQty;
+        return {proposed:orderQty, quantity:guardedQuantity(orderQty,observation,settings)};
       }};
     }
   };

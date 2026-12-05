@@ -11,8 +11,8 @@ const explanations = {
 };
 const policyEntries = Object.entries(policies);
 
-export default function Stockroom() {
-  const [shop, setShop] = useState(0), [key,setKey] = useState('fixed');
+export default function Stockroom({settings}) {
+  const [shop, setShop] = useState(settings.seller), [key,setKey] = useState('fixed');
   const [seed,setSeed] = useState(1), [step,setStep] = useState(0);
   const [runs,setRuns] = useState(null), [error,setError] = useState('');
   const [playing,setPlaying] = useState(false);

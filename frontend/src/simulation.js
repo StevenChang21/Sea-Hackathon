@@ -80,7 +80,8 @@ export async function simulate(fixture, world, policy, onDay) {
       const observation = {date, sku: sku.id, stock: paused ? 0 : state.stock, leadDays: sku.lead_time_days,
         inTransit: state.pending.reduce((n,o) => n + o.qty, 0), history: state.history,
         campaigns: fixture.shop.campaigns};
-      const requested = await agent.decide(structuredClone(observation));
+      const decision = await agent.decide(structuredClone(observation));
+      const requested = typeof decision === "object" && decision !== null ? decision.quantity : decision;
       if (!Number.isSafeInteger(requested) || requested < 0) throw Error('Policy must return a nonnegative integer');
       const order = Math.min(requested, fixture.seller.supplier_cap[sku.id]);
       if (order) state.pending.push({day: day + sku.lead_time_days, qty: order});
@@ -89,7 +90,7 @@ export async function simulate(fixture, world, policy, onDay) {
       totals.cost += cost;
       totals.downtime += Number(paused || state.stock === 0);
       totals.ordered += order;
-      rows.push({id:sku.id, arrived, available, sold, remaining:observation.stock, requested, order, paused});
+      rows.push({id:sku.id, arrived, available, sold, remaining:observation.stock, proposed:decision?.proposed ?? requested, requested, order, paused});
     }
     days.push({date, rows, ...totals});
     onDay?.(days.at(-1), day);

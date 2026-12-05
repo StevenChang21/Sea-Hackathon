@@ -7,11 +7,11 @@ const money = new Intl.NumberFormat('en-MY',{style:'currency',currency:'MYR'});
 function PolicyPanel({name,day,seller,empty}) {
   return <section className="policy-panel"><h2>{name}</h2><div className="policy-cost"><small>Cumulative cost</small><strong>{day?money.format(day.cost):'—'}</strong></div>
     <dl><div><dt>Stockout SKU-days</dt><dd>{day?.downtime??'—'}</dd></div><div><dt>Units ordered</dt><dd>{day?.ordered??'—'}</dd></div></dl>
-    {day ? <table><caption>Decisions · {day.date}</caption><thead><tr><th>SKU</th><th>Sold</th><th>Ordered</th></tr></thead>
-      <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]}</th><td>{r.sold}</td><td>{r.order}</td></tr>)}</tbody></table> : <p>{empty}</p>}</section>;
+    {day ? <table><caption>Decisions · {day.date}</caption><thead><tr><th>SKU</th><th>Sold</th><th>Proposed</th><th>Ordered</th></tr></thead>
+      <tbody>{day.rows.map((r,i)=><tr key={r.id}><th>{seller.items[i]}</th><td>{r.sold}</td><td>{r.proposed}</td><td>{r.order}</td></tr>)}</tbody></table> : <p>{empty}</p>}</section>;
 }
-export default function ModelRoom() {
-  const [config,setConfig] = useState(null), [shop,setShop] = useState(0), [seed,setSeed] = useState(1);
+export default function ModelRoom({settings}) {
+  const [config,setConfig] = useState(null), [shop,setShop] = useState(settings.seller), [seed,setSeed] = useState(1);
   const [progress,setProgress] = useState(null), [status,setStatus] = useState('Ready'), [error,setError] = useState('');
   const active = useRef(null);
   const seller = sellers[shop];
@@ -41,7 +41,7 @@ export default function ModelRoom() {
       const world = makeWorld(seller.fixture,seed);
       const baseline = await simulate(seller.fixture,world,policies.fixed);
       if(config.endpoint) {
-        await simulate(seller.fixture,world,remotePolicy(config.endpoint,control.signal),(day,index)=>{
+        await simulate(seller.fixture,world,remotePolicy(config.endpoint,control.signal,settings),(day,index)=>{
           if (!control.signal.aborted) setProgress({day,baseline:baseline[index],index,total:world.length});
         });
       } else {
@@ -61,7 +61,7 @@ export default function ModelRoom() {
       <label>Replay seed<select value={seed} disabled={running} onChange={e=>{reset();setSeed(+e.target.value);}}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
       <div className="control">{running ? <button onClick={()=>{active.current?.abort();setStatus('Stopped');}}>Stop run</button> : <button className="primary" disabled={!config} onClick={run}>{config?.endpoint?'Run comparison':'Play baseline preview'}</button>}</div></section>
     {error && <p role="alert">{error}</p>}
-    <div className="comparison-clock"><strong>{seller.scenario}</strong><span role="status">{status} · {progress?'Day '+(progress.index+1)+' / '+progress.total+' · '+progress.baseline.date:'Day 0'}</span></div>
+    <p className="policy-note">Model settings · {settings.level} · {settings.maxUnits} units per order · Paused listings {settings.holdPaused?"held":"eligible"} · <a href="#/dashboard">Edit settings</a></p><div className="comparison-clock"><strong>{seller.scenario}</strong><span role="status">{status} · {progress?'Day '+(progress.index+1)+' / '+progress.total+' · '+progress.baseline.date:'Day 0'}</span></div>
     <div className="policy-pair"><PolicyPanel name="Fixed reorder baseline" day={progress?.baseline} seller={seller} empty="Start a run to see the baseline decisions."/>
       <PolicyPanel name="Agentic model" day={progress?.day} seller={seller} empty={config?.endpoint?'Waiting for the first completed model day.':'Awaiting model connection. The baseline can be previewed independently.'}/></div>
     {config?.app && <p><a className="action" href={config.app} target="_blank" rel="noreferrer">Open model app</a></p>}
