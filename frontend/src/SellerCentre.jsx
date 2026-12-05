@@ -53,7 +53,7 @@ function RecentMovements({days,index,seller,shop}) {
   return <section className="work-panel movements"><h2>Supplier activity</h2>
     {movements.length ? <ul>{movements.map(m=><li key={[m.date,m.sku,m.label].join('-')}>
       <span className="movement-icon" aria-hidden="true">{m.label==='Ordered'?'↗':'↙'}</span>
-      <div><a href={sellerLink('/inventory',shop,{sku:m.sku,detailDate:m.date})}>{m.name}</a><small>{m.label} {m.quantity} units</small></div>
+      <div><a href={sellerLink('/inventory',shop,{sku:m.sku,detailDate:m.date,policy:'fixed'})}>{m.name}</a><small>{m.label} {m.quantity} units</small></div>
       <time dateTime={m.date}>{dateLabel(m.date)}</time></li>)}</ul> : <p>No orders or deliveries recorded through {dateLabel(days[index].date)}.</p>}
   </section>;
 }
@@ -90,7 +90,7 @@ export function SellerHome({shop,settings,params}) {
   const dailySales = windowDays.map(item=>total(item.rows,'sold'));
   const peak = Math.max(1,...dailySales);
   const reviewCount = day?.rows.filter(needsReview).length || 0;
-  const inventoryUrl = day && sellerLink('/inventory',shop,{date:day.date});
+  const inventoryUrl = day && sellerLink('/inventory',shop,{date:day.date,policy:'fixed'});
   const rows = (day?.rows || []).map((row,i)=>({...row,name:seller.items[i]}))
     .filter(row=>!reviewOnly || needsReview(row)).sort((a,b)=>Number(needsReview(b))-Number(needsReview(a)) || a.remaining-b.remaining);
 

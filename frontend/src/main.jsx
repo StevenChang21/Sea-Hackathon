@@ -51,12 +51,13 @@ function App() {
   const pageName = report?.label ?? (home ? 'Stock overview' : catalog ? 'Shop directory' : dashboard ? 'Shop settings' : model ? 'Live comparison' : 'Inventory');
   useEffect(() => { document.title = pageName + ' · Reorder Lah'; }, [pageName]);
   const shop = sellersIndex(params.get('shop'),settings.seller);
+  const initialPolicy = params.get('policy')==='fixed' ? 'fixed' : 'jordan';
   return <div className="workspace market-workspace">
     <SellerHeader page={page} shop={shop} overviewDate={params.get('date') || sellers[shop].fixture.horizon.end}/>
     {home ? <SellerHome key={shop} shop={shop} settings={settings} params={params}/> : catalog ? <Catalog query={params.get('q') || ''}/> : report ? <div className="reports"><nav className="report-links" aria-label="Evaluation reports">
       {reports.map(item=><a key={item.path} href={sellerLink(item.path,shop)} aria-current={item===report?'page':undefined}>{item.label}</a>)}
     </nav><ReportPage/></div> : dashboard ? <Merchant shop={shop} settings={settings} draft={settingsDraft} setDraft={setSettingsDraft} onSave={setSettings}/> : model ? <ModelRoom settings={settings} shop={shop}/> :
-      <Stockroom settings={settings} shop={shop} initialDate={params.get('detailDate') || params.get('date')} selectedSku={params.get('sku')}/>}</div>;
+      <Stockroom key={initialPolicy} initialPolicy={initialPolicy} settings={settings} shop={shop} initialDate={params.get('detailDate') || params.get('date')} selectedSku={params.get('sku')}/>}</div>;
 }
 function sellersIndex(value, fallback) {
   const index = Number(value);

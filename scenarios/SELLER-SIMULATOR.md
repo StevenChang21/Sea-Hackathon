@@ -10,9 +10,11 @@ In **Inventory** and **Live comparison**, **Export daily CSV** exports the avail
 
 ## Experiment
 
-How much do three replenishment rules cost when they manage the same Malaysian shop under identical demand? Each synthetic seller represents one category and carries three finished goods. Every policy runs on the same daily demand for a given fixture and seed. Policy decisions change stock, sales and later observations. Seller identities and product names are illustrative.
+How much do the replenishment rules cost when they manage the same Malaysian shop under identical demand? Each synthetic seller represents one category and carries three finished goods. Every policy runs on the same daily demand for a given fixture and seed. Policy decisions change stock, sales and later observations. Seller identities and product names are illustrative.
 
 The numeric fixtures were committed at `3a0b2796ea2cb429a67275cdb2f2dfc747c511f3`. They define 187 trading days from 1 June through 4 December 2026 and five repeatable seeds. The comparison uses the registered 5/7/10-day lead times. The earlier one-day delivery concept and working-capital financing are outside this inventory experiment.
+
+Inventory opens with Jordan’s stock policy. The Demand and stock chart overlays its closing stock with the fixed reorder rule for the same product, seed and trading dates. Both runs use the saved seller limits. The fixed reorder rule reviews inventory after sales. Jordan’s policy reviews opening stock after receipts and estimates demand from earlier completed days.
 
 ## Three seller scenarios
 
