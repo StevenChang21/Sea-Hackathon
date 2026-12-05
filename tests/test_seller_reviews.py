@@ -165,3 +165,28 @@ class SellerAnswerReviewTests(unittest.TestCase):
             self.assertFalse(review.seller_questions)
             self.assertFalse([r for r in review.records_written if "cap" in r["kind"]])
             self.assertEqual(len(review.discarded_proposals), 2)
+
+    def test_scheduled_cap_takes_effect_after_an_intervening_standing_change(self):
+        from backend.seller_review import SellerAnswer
+
+        with TemporaryDirectory() as directory:
+            scope = dict(arm="context", run_id="dated", record_path=Path(directory) / "rules.db",
+                         initial_stock=20, history_days=0)
+            def review(offset, notice=None):
+                run = simulator(**scope, first_day=DAY + timedelta(days=offset))
+                return run.run_day(demand=19, seller_notice=notice)
+
+            review(0, SellerAnswer("standing_cap", 15))
+            review(1, SellerAnswer("standing_cap", 12, DAY + timedelta(days=3)))
+            self.assertEqual(review(2, SellerAnswer("standing_cap", 14)).accepted_units, 14)
+            self.assertEqual(review(3).accepted_units, 12)
+
+    def test_seller_answer_with_fractional_units_cannot_authorize_submission(self):
+        from backend.seller_review import SellerAnswer
+
+        attempts = []
+        run = simulator(initial_stock=20, authorized_units=0, review_supplier_cap=False,
+                        supplier=lambda d, s, q: attempts.append(q) or q)
+        with self.assertRaisesRegex(ValueError, "whole"):
+            run.run_day(demand=19, seller_notice=SellerAnswer("purchase_approval", 18.0))
+        self.assertFalse(attempts)

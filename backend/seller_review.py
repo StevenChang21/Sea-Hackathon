@@ -8,9 +8,20 @@ from backend.review_records import scoped_id
 
 @dataclass(frozen=True)
 class SellerAnswer:
+    """A statement supplied by the seller or a simulator fixture, independently of model output."""
+
     kind: str
     units: int | None = None
     effective_from: date | None = None
+
+    def __post_init__(self):
+        if self.kind == "unknown":
+            if self.units is not None:
+                raise ValueError("An unknown answer cannot disclose a quantity.")
+        elif self.kind not in ("standing_cap", "cap_exception", "purchase_approval", "standing_moq"):
+            raise ValueError("Unsupported kind of seller answer.")
+        elif type(self.units) is not int or self.units < 0:
+            raise ValueError("A seller answer requires a nonnegative whole quantity.")
 
 
 def seller_event(context, answer, *, question=None):
@@ -21,7 +32,7 @@ def seller_event(context, answer, *, question=None):
     return {
         "kind": answer.kind, "units": answer.units, "day": day,
         "valid_from": valid_from,
-        "valid_until": valid_from if answer.kind in ("purchase_approval", "cap_exception") else None,
+        "valid_until": valid_from if answer.kind in ("purchase_approval", "cap_exception", "unknown") else None,
         "run_id": context["run_id"], "supplier_id": context["supplier_id"],
         "sku": context["sku"], "fact_key": scoped_id("supplier", context["supplier_id"],
                                                        context["sku"], rule),
@@ -34,12 +45,14 @@ def seller_event(context, answer, *, question=None):
 def relevant_rules(context, cap_candidate, without_minimum, minimum, challenged):
     relevance = []
     if challenged and 0 < without_minimum < minimum:
-        relevance.append(("supplier_moq", f"The proposed {without_minimum} units are below the disputed minimum of {minimum}."))
+        relevance.append(("supplier_moq", without_minimum,
+                          f"The proposed {without_minimum} units are below the disputed minimum of {minimum}."))
     if context.get("review_supplier_cap") and cap_candidate:
-        relevance.append(("supplier_cap", f"A supplier maximum could limit the proposed {cap_candidate} units."))
-    return [{"kind": rule, "day": context["day"], "reason": reason,
+        relevance.append(("supplier_cap", cap_candidate,
+                          f"A supplier maximum could limit the proposed {cap_candidate} units."))
+    return [{"kind": rule, "day": context["day"], "reason": reason, "candidate_units": units,
              "fact_key": scoped_id("supplier", context["supplier_id"], context["sku"], rule)}
-            for rule, reason in relevance]
+            for rule, units, reason in relevance]
 
 
 def applicable_cap(context, answers):
@@ -104,7 +117,9 @@ def known_minimum(context, answers):
         events.extend(episode.get("seller_answers", ()))
         events.extend(episode["supplier_responses"])
     events.extend(answers)
-    effective = lambda event: (event.get("valid_from", event["day"]), event["day"], event["id"])
+    def effective(event):
+        return event.get("valid_from", event["day"]), event["day"], event["id"]
+
     disclosure, challenged = None, False
     for event in sorted({e["id"]: e for e in events}.values(), key=effective):
         if effective(event)[0] > context["day"]:

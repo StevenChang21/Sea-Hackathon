@@ -27,7 +27,9 @@ class RecordStore:
             rows = db.execute("""
                 SELECT body, valid_until FROM (
                     SELECT body, valid_until, ROW_NUMBER() OVER
-                        (PARTITION BY kind ORDER BY version DESC) AS rank
+                        (PARTITION BY kind ORDER BY
+                         CASE WHEN kind IN ('supplier_cap', 'supplier_cap_exception', 'supplier_moq')
+                              THEN valid_from END DESC, version DESC) AS rank
                     FROM review_records WHERE run=? AND supplier=? AND sku=?
                     AND written_on<=? AND valid_from<=?
                 ) WHERE rank=1 AND (valid_until IS NULL OR valid_until>=?)

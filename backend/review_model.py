@@ -11,8 +11,8 @@ ReviewModel = Callable[[str, dict], dict]
 REVIEW_PROMPT = """Review a seller's visible stock evidence. Return one JSON object:
 {"records": [], "cited_records": [], "question": null}.
 During phase "review", cite applicable Record versions by copying their exact "ref".
-During "supplier_response", propose a supplier_moq Record only when the current response
-explicitly rejects this SKU for reason below_moq and gives a minimum above the submission.
+During "supplier_response", a new MOQ requires a response explicitly rejecting this SKU for
+reason below_moq with a minimum above the submission.
 Use {"kind":"supplier_moq","claim":{"minimum":12},"evidence":["<current response id>"],
 "confidence":"high","decision_impact":"<effect on future restocks>","falsifier":"<contrary evidence>"}.
 Use the actual disclosed minimum. Acceptance or a bare rejection cannot establish an MOQ.
@@ -24,7 +24,8 @@ same claim. For standing_moq use supplier_moq with the explicit minimum. An unkn
 supports no Record. If accepted_units is positive and below minimum_disclosure's known minimum for
 this SKU, propose supplier_moq with its previous minimum, status "needs_verification", low
 confidence and evidence [<minimum_disclosure id>, <current response id>] in that order.
-Do not infer a new minimum from this acceptance. A one-purchase approval authorizes only that exact purchase and supplies no cap Record. Python applies scope, dates, policy and permissions.""" + DEMAND_PROMPT
+Retain the previous minimum pending clarification. A purchase_approval authorizes only that exact
+purchase. Python applies scope, dates, policy and permissions.""" + DEMAND_PROMPT
 
 
 def propose_review(prompt: str, context: dict) -> dict:
