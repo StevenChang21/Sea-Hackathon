@@ -8,11 +8,13 @@ import {ReplayOrderExport} from './OrderExport';
 import DemandStockChart from './DemandStockChart';
 import QuickGuide from './QuickGuide';
 const explanations = {
+  jordan: 'At the start of each day, Jordan’s rule checks recent sales, upcoming campaigns and deliveries already on the way. Once it knows the delivery time and supplier cap, it asks for enough stock to cover the projected shortage.',
   fixed: 'Add remaining listing stock to units already on order. At 10 units or fewer, request 25. Above 10, order zero. For example, 4 remaining + 6 incoming triggers an order; 4 + 7 does not.',
   average: 'Average up to seven days of observed sales, including zero-sales days. Target enough units for the delivery lead time plus three days, then order the gap after counting remaining and incoming units.',
   smooth: 'Weight the latest observed sales at 30% and the previous estimate at 70%, starting at three units per day. Order enough to cover the lead time plus three days and a safety buffer, after counting remaining and incoming units.'
 };
 const policyEntries = Object.entries(policies);
+const comparisonPolicies = {jordan:'fixed', fixed:'jordan'};
 
 function TradingActivity({series,step,seller}) {
   const day=series[step];
@@ -39,7 +41,7 @@ function TradingActivity({series,step,seller}) {
 }
 
 export default function Stockroom({settings}) {
-  const [shop, setShop] = useState(settings.seller), [key,setKey] = useState('fixed');
+  const [shop, setShop] = useState(settings.seller), [key,setKey] = useState('jordan');
   const [seed,setSeed] = useState(1), [step,setStep] = useState(0);
   const [runs,setRuns] = useState(null), [error,setError] = useState('');
   const [playing,setPlaying] = useState(false);
@@ -49,6 +51,7 @@ export default function Stockroom({settings}) {
     setStep(next);
   }
   const seller = sellers[shop];
+  const comparisonKey = comparisonPolicies[key];
   useEffect(() => {
     let current = true;
     setPlaying(false); setRuns(null); setError(''); setStep(0);
@@ -79,10 +82,12 @@ export default function Stockroom({settings}) {
     <section className="toolbar"><label>Decision policy<select value={key} onChange={e=>setKey(e.target.value)}>{policyEntries.map(([k,p])=><option value={k} key={k}>{p.label}</option>)}</select></label>
     <label>Replay seed<select value={seed} onChange={e=>setSeed(Number(e.target.value))}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
     <label>Replay speed<select value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[1,2,4].map(n=><option value={n} key={n}>{n}×</option>)}</select></label><div className="control"><button className="primary" disabled={!day} onClick={()=>{if(step===end)setStep(0);setPlaying(!playing);}}>{playing?"Pause replay":step===end?"Replay again":"Play live replay"}</button><button onClick={()=>seek(0)}>Reset</button><button disabled={!day || step===end} onClick={()=>seek(step+1)}>Next day</button><button disabled={!day || step===end} onClick={()=>seek(end)}>Finish run</button></div></section>
-    <details className="policy-explanation"><summary>How {policies[key].label.toLowerCase()} decides</summary><p>{explanations[key]}</p></details>
+    <details className="policy-explanation"><summary>How {policies[key].label} decides</summary><p>{explanations[key]}</p></details>
     {error && <p role="alert">{error}</p>}{!day && !error && <p role="status">Preparing replay…</p>}
     {day && <>
-    <DemandStockChart series={series} seller={seller} step={step} seek={seek} formatDate={dateLabel}/>
+    <DemandStockChart series={series} seller={seller} step={step} seek={seek} formatDate={dateLabel}
+      policyLabel={policies[key].label} primaryIsFixed={key==='fixed'}
+      comparison={comparisonKey && {label:policies[comparisonKey].label, series:runs[comparisonKey]}}/>
     <div className="analytics-grid"><section className="panel"><div className="heading"><div><h2>Cumulative inventory cost</h2></div><span>{dateLabel(day.date)} 2026</span></div>
     <CostChart runs={runs} entries={policyEntries} selected={key} step={step} formatDate={dateLabel}/>
     </section><section className="panel"><DemandChart day={day} target={settings.fillTarget}/></section></div>

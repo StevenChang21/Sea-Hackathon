@@ -1,5 +1,8 @@
 import {defaults,orderDecision} from './settings.js';
+import {jordanPolicy} from './jordanPolicy.js';
+
 export const policies = {
+  jordan: jordanPolicy,
   fixed: {
     label: 'Fixed reorder point',
     create: () => ({ decide(s) {
@@ -63,7 +66,7 @@ export function makeWorld(fixture, seed = 1) {
 
 export async function simulate(fixture, world, policy, onDay, settings=defaults) {
   const agent = policy.create();
-  const states = fixture.skus.map(s => ({ stock: s.initial_stock, pending: [], history: [] }));
+  const states = fixture.skus.map(s => ({ stock: s.initial_stock, pending: [], history: [], replies: {} }));
   const days = [];
   const totals = {cost: 0, downtime: 0, ordered: 0, demand:0, sold:0, skuDays:0};
   for (const [day, {date, items}] of world.entries()) {
@@ -76,16 +79,30 @@ export async function simulate(fixture, world, policy, onDay, settings=defaults)
       state.stock += arrived;
       const {demand, paused} = items[i];
       const available = paused ? 0 : state.stock;
+      let decision;
+      if (policy.timing === 'opening') {
+        const inbound = {};
+        for (const shipment of state.pending) {
+          const offset = shipment.day - day;
+          inbound[offset] = (inbound[offset] ?? 0) + shipment.qty;
+        }
+        decision = await agent.decide(structuredClone({date, sku:sku.id, stock:available, history:state.history,
+          campaigns:fixture.shop.campaigns, inbound, replies:state.replies}));
+        if (decision.question === 'lead_time') state.replies.lead_time = sku.lead_time_days;
+        if (decision.question === 'supplier_cap') state.replies.supplier_cap = fixture.seller.supplier_cap[sku.id];
+      }
       const sold = Math.min(available, demand);
       state.stock -= sold;
       state.history.push({date, available, sold, paused});
-      const observation = {date, sku: sku.id, stock: paused ? 0 : state.stock, leadDays: sku.lead_time_days,
-        inTransit: state.pending.reduce((n,o) => n + o.qty, 0), history: state.history,
-        campaigns: fixture.shop.campaigns};
       const limits={minimum:settings.minimums?.[fixture.id]?.[sku.id] ?? 1,
         cap:fixture.seller.supplier_cap[sku.id],remaining,paused};
-      observation.orderLimits={...limits,maxUnits:settings.maxUnits,ordersEnabled:settings.ordersEnabled,holdPaused:settings.holdPaused};
-      const decision = await agent.decide(structuredClone(observation));
+      const listingStock = paused ? 0 : state.stock;
+      if (policy.timing !== 'opening') {
+        const observation = {date, sku:sku.id, stock:listingStock, leadDays:sku.lead_time_days,
+          inTransit:state.pending.reduce((n,o) => n + o.qty, 0), history:state.history, campaigns:fixture.shop.campaigns,
+          orderLimits:{...limits,maxUnits:settings.maxUnits,ordersEnabled:settings.ordersEnabled,holdPaused:settings.holdPaused}};
+        decision = await agent.decide(structuredClone(observation));
+      }
       const requested = typeof decision === "object" && decision !== null ? decision.quantity : decision;
       if (!Number.isSafeInteger(requested) || requested < 0) throw Error('Policy must return a nonnegative integer');
       const {quantity:order,reason}=orderDecision(requested,settings,limits);
@@ -99,7 +116,8 @@ export async function simulate(fixture, world, policy, onDay, settings=defaults)
       totals.cost += cost;
       totals.downtime += Number(paused || state.stock === 0);
       totals.ordered += order;
-      rows.push({id:sku.id, demand, closingStock:state.stock, arrived, available, sold, remaining:observation.stock, proposed:decision?.proposed ?? requested, requested, order, reason, paused});
+      rows.push({id:sku.id, demand, closingStock:state.stock, arrived, available, sold, remaining:listingStock, proposed:decision?.proposed ?? requested, requested, order, reason, paused,
+        ...(policy.timing === 'opening' ? {question:decision.question ?? null, policyReason:decision.policyReason} : {})});
     }
     days.push({date, rows, ...totals});
     onDay?.(days.at(-1), day);
