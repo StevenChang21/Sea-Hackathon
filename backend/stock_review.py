@@ -2,12 +2,34 @@
 
 import json
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
+from uuid import uuid4
 
-from estimator import SalesDay
-from policy import Decision, StockState, decide
+from backend.review_model import (REVIEW_PROMPT, ReviewModel, disclosed_minimum, propose_review,
+                                  validated_moq_record)
+from backend.review_records import RecordStore, scoped_id
+
+from estimator import SalesDay, estimate
+from policy import Decision, StockState, apply_supplier_minimum, decide
+
+
+@dataclass(frozen=True)
+class SupplierResponse:
+    accepted_units: int
+    sku: str | None = None
+    reason: str | None = None
+    minimum: int | None = None
+    before_cutoff: bool = True
+
+
+@dataclass(frozen=True)
+class Submission:
+    submitted_units: int
+    response: SupplierResponse
 
 
 @dataclass(frozen=True)
@@ -22,6 +44,12 @@ class ClosingReview:
     submitted_units: int | None
     accepted_units: int | None
     restock_fee: Decimal
+    attempts: tuple[Submission, ...] = ()
+    observation: dict | None = None
+    records_supplied: tuple[dict, ...] = ()
+    cited_records: tuple[str, ...] = ()
+    records_written: tuple[dict, ...] = ()
+    discarded_proposals: tuple[str, ...] = ()
 
 
 class StockReviewSimulator:
@@ -32,18 +60,29 @@ class StockReviewSimulator:
     """
 
     def __init__(self, *, sku: str, first_day: date, initial_stock: int, authorized_units: int,
-                 supplier: Callable[[date, str, int], int], holding_cost_per_unit_day: Decimal,
-                 order_fixed_cost: Decimal):
+                 supplier: Callable[[date, str, int], int | SupplierResponse], holding_cost_per_unit_day: Decimal,
+                 order_fixed_cost: Decimal, supplier_id: str = "supplier",
+                 unit_margin: Decimal = Decimal("1"), arm: str = "control",
+                 run_id: str | None = None, record_path: str | Path = "runs/stock-review.sqlite3",
+                 history_days: int = 14, model: ReviewModel = propose_review):
+        if arm not in ("control", "context") or history_days < 0:
+            raise ValueError("Use a control or context arm and a nonnegative history allowance.")
+        self.run_id = str(uuid4()) if run_id is None else run_id
+        self.store = RecordStore(record_path) if arm == "context" else None
+        self.history_days = history_days
+        self.model = model
         self.sku = sku
         self.day = first_day
         self.stock = initial_stock
         self.authorized_units = authorized_units
+        self.unit_margin = unit_margin
+        self.supplier_id = supplier_id
         self.supplier = supplier
         self.holding_cost_per_unit_day = holding_cost_per_unit_day
         self.order_fixed_cost = order_fixed_cost
         self._incoming = 0
         self._paused = False
-        self._history: list[SalesDay] = []
+        self._episodes: list[dict] = []
 
     def run_day(self, *, demand: int, stock_cancellation: bool = False) -> ClosingReview:
         """Post yesterday's receipt before selling, then review today's closing stock."""
@@ -58,24 +97,104 @@ class StockReviewSimulator:
         stock = StockState(closing_stock, listing_paused=paused,
                            stock_cancellation=stock_cancellation,
                            sellable_stock_confirmed=delivered > 0 and not stock_cancellation)
-        decision = decide(self.day, [*self._history, observation], (), stock,
-                          {"lead_time": 1, "supplier_cap": None}, at_close=True)
+        day = self.day.isoformat()
+        prefix = scoped_id(self.run_id, self.supplier_id, self.sku, day)
+        visible = {"id": f"{prefix}/sales", "run_id": self.run_id, "sku": self.sku, "day": day,
+                   "opening_stock": opening_stock, "delivered_units": delivered, "units_sold": sold,
+                   "closing_stock": closing_stock, "listing_paused": paused,
+                   "stock_cancellation": stock_cancellation, "available_all_day": available}
+        recent = self._episodes[-self.history_days:] if self.history_days else []
+        history = []
+        for episode in recent:
+            previous = episode["observation"]
+            history.append(SalesDay(date.fromisoformat(previous["day"]), previous["units_sold"],
+                                    previous["available_all_day"]))
+        history.append(observation)
+        demand_estimate = estimate(history, self.day + timedelta(days=1), ())
+        decision = decide(self.day, history, (), stock, {"lead_time": 1, "supplier_cap": None},
+                          at_close=True, demand_estimate=demand_estimate)
+        economics = dict(expected_demand=demand_estimate.daily_mean, closing_stock=closing_stock,
+                         unit_margin=self.unit_margin, holding_cost=self.holding_cost_per_unit_day,
+                         order_fee=self.order_fixed_cost)
+        records = self.store.applicable(self.run_id, self.supplier_id, self.sku, self.day) if self.store else []
+        context = {"phase": "review", "run_id": self.run_id, "supplier_id": self.supplier_id,
+                   "sku": self.sku, "day": day, "observation": visible, "episodes": recent,
+                   "records": records, "policy_proposal": asdict(decision),
+                   "authorized_units": self.authorized_units, "unit_margin": str(self.unit_margin),
+                   "holding_cost_per_unit_day": str(self.holding_cost_per_unit_day),
+                   "order_fixed_cost": str(self.order_fixed_cost)}
+        discarded = []
+        output = self._model_output(context, discarded)
+        cited = [r["ref"] for r in records if r["ref"] in output.get("cited_records", [])]
+        # A current supplier disclosure takes precedence over an older stored rule.
+        minima = [(r["valid_from"], r["claim"]["minimum"])
+                  for r in records if r["kind"] == "supplier_moq"]
+        for episode in recent:
+            for previous in episode["supplier_responses"]:
+                disclosed = disclosed_minimum(previous)
+                if disclosed is not None:
+                    minima.append((previous["day"], disclosed))
+        if minima:
+            _, minimum = max(reversed(minima), key=lambda item: item[0])
+            decision = apply_supplier_minimum(decision, minimum, **economics)
 
-        submitted = decision.orderQty if 0 < decision.orderQty <= self.authorized_units else None
-        accepted = None
-        if submitted is not None:
-            accepted = self.supplier(self.day, self.sku, submitted)
-            if type(accepted) is not int or not 0 <= accepted <= submitted:
+        attempts, responses, pending = [], [], []
+        for attempt_index in range(2):
+            quantity = decision.orderQty
+            if not 0 < quantity <= self.authorized_units:
+                break
+            reply = self.supplier(self.day, self.sku, quantity)
+            response = reply if isinstance(reply, SupplierResponse) else SupplierResponse(reply, self.sku)
+            accepted = response.accepted_units
+            if type(accepted) is not int or not 0 <= accepted <= quantity:
                 raise ValueError("Supplier accepted units must be a whole quantity within the submission.")
+            attempts.append(Submission(quantity, response))
+            event = {**asdict(response), "id": f"{prefix}/submission-{attempt_index + 1}",
+                     "day": day, "run_id": self.run_id, "supplier_id": self.supplier_id,
+                     "submitted_sku": self.sku, "submitted_units": quantity}
+            responses.append(event)
+            output = self._model_output({**context, "phase": "supplier_response",
+                                         "supplier_response": event, "supplier_responses": responses},
+                                        discarded)
+            minimum = disclosed_minimum(event)
+            if self.store:
+                for proposal in output.get("records", []):
+                    record = validated_moq_record(proposal, event)
+                    if record is not None:
+                        pending.append(record)
+                    else:
+                        discarded.append("Supplier MOQ proposal lacks a matching dated disclosure.")
+            if attempt_index or minimum is None or not response.before_cutoff:
+                break
+            decision = apply_supplier_minimum(decision, minimum, **economics)
+
+        submitted = attempts[-1].submitted_units if attempts else None
+        accepted = attempts[-1].response.accepted_units if attempts else None
         fee = self.order_fixed_cost if accepted else Decimal(0)
+        written = [self.store.save(run_id=self.run_id, supplier_id=self.supplier_id, sku=self.sku,
+                                   day=self.day, record=r) for r in pending]
         review = ClosingReview(self.day, self.sku, delivered, sold, closing_stock, holding_cost,
-                               decision, submitted, accepted, fee)
-        self._history.append(observation)
+                               decision, submitted, accepted, fee, tuple(attempts), visible,
+                               tuple(records), tuple(cited), tuple(written), tuple(discarded))
+        self._episodes = [*recent, {"observation": visible, "decision": asdict(decision),
+                                    "supplier_responses": responses, "restock_fee": str(fee)}]
         self._paused = decision.pauseListing
         self.stock = closing_stock
         self._incoming = accepted or 0
         self.day += timedelta(days=1)
         return review
+
+    def _model_output(self, context: dict, discarded: list[str]) -> dict:
+        try:
+            output = self.model(REVIEW_PROMPT, deepcopy(context))
+        except ValueError as exc:
+            discarded.append(f"Invalid model JSON: {exc}")
+            return {}
+        if (not isinstance(output, dict) or not isinstance(output.get("records", []), list)
+                or not isinstance(output.get("cited_records", []), list)):
+            discarded.append("Invalid model response structure.")
+            return {}
+        return output
 
 
 if __name__ == "__main__":

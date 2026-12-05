@@ -2,11 +2,13 @@
 
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from decimal import Decimal
+from fractions import Fraction
 from math import ceil
 
-from estimator import SalesDay, estimate, learn_campaign_lift
+from estimator import DemandEstimate, SalesDay, estimate, learn_campaign_lift
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,7 @@ def decide(
     seller_replies: Mapping[str, int | None],
     *,
     at_close: bool = False,
+    demand_estimate: DemandEstimate | None = None,
 ) -> Decision:
     """Use one SKU's observed history and disclosed replies. None is an explicit unknown.
 
@@ -72,7 +75,7 @@ def decide(
     if question:
         return Decision(0, pause, question, "awaiting supplier cap")
     cap = seller_replies["supplier_cap"]
-    demand = estimate(history, first_selling_day, campaigns)
+    demand = demand_estimate or estimate(history, first_selling_day, campaigns)
     if demand.daily_mean is None:
         return Decision(0, pause, None, "insufficient demand evidence", unchecked_cap=cap is None)
 
@@ -97,3 +100,23 @@ def decide(
     if cap is not None:
         quantity = min(quantity, cap)
     return Decision(quantity, pause, None, "lead-time coverage", cap is None, unknown_lift)
+
+def apply_supplier_minimum(decision: Decision, minimum: int, *, expected_demand: Fraction,
+                           closing_stock: int, unit_margin: Decimal,
+                           holding_cost: Decimal, order_fee: Decimal) -> Decision:
+    """Compare tomorrow's profit if the minimum arrives versus skipping the order.
+
+    Both options keep the pause rule and sell only available units. A receipt reopens
+    a paused listing before buyers arrive. A tie leaves the purchase unsubmitted.
+    """
+    if not 0 < decision.orderQty < minimum:
+        return decision
+    sales_with_order = min(expected_demand, closing_stock + minimum)
+    sales_without_order = 0 if decision.pauseListing else min(expected_demand, closing_stock)
+    gained_sales = sales_with_order - sales_without_order
+    additional_holding = minimum - gained_sales
+    profit_change = (gained_sales * Fraction(unit_margin)
+                     - additional_holding * Fraction(holding_cost) - Fraction(order_fee))
+    buy = profit_change > 0
+    return replace(decision, orderQty=minimum if buy else 0,
+                   reason="buy disclosed minimum" if buy else "skip unprofitable minimum")
