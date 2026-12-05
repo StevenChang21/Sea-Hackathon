@@ -95,6 +95,7 @@ def score_outcomes(outcomes, *, start, end, rules, rates, margins):
             downtime += day.listing_downtime_minutes
 
     calendar = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+    all_days_recorded = len(days) == len(calendar)
     missing = {
         d for d in calendar
         if d not in days or days[d].total_orders is None or days[d].non_fulfilled_orders is None
@@ -107,14 +108,21 @@ def score_outcomes(outcomes, *, start, end, rules, rates, margins):
     scored = (row for row in windows if row["points"] is not None)
     # Windows are chronological, so max keeps the first occurrence of a tie.
     peak = max(scored, key=lambda row: row["points"], default=None)
-    status = "Breach" if any(row["status"] == "Breach" for row in windows) else "Eligible"
+    known_breach = any(row["status"] == "Breach" for row in windows)
+    status = "Breach" if known_breach else "Eligible"
 
     return dict(
         start=start, end=end,
-        status="Incomplete" if missing else status,
-        missing_dates=sorted(missing), partial_costs=len(days) != len(calendar),
+        status="Incomplete" if missing else status, known_breach=known_breach,
+        missing_dates=sorted(missing), partial_costs=not all_days_recorded,
+        daily_orders={
+            d: {"total_orders": day.total_orders, "non_fulfilled_orders": day.non_fulfilled_orders}
+            for d, day in days.items()
+            if day.total_orders is not None or day.non_fulfilled_orders is not None
+        },
         order_cost=order_cost, holding_cost=holding_cost, lost_margin=lost_margin,
-        total_cost=order_cost + holding_cost + lost_margin, downtime_minutes=downtime,
+        total_cost=order_cost + holding_cost + lost_margin,
+        downtime_minutes=downtime if all_days_recorded else None,
         peak={"points": peak["points"], "ending": peak["ending"]} if peak else None,
         windows=windows,
     )

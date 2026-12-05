@@ -125,6 +125,11 @@ class MatchedOutcomeTests(unittest.TestCase):
         self.assertEqual((pair["status"], pair["affected_arms"]), ("Breach", ["control", "context"]))
         for run in pair["runs"].values():
             windows = run["score"]["windows"]
+            self.assertTrue(run["score"]["known_breach"])
+            self.assertEqual(run["score"]["daily_orders"], {
+                day["date"]: {key: day[key] for key in ("total_orders", "non_fulfilled_orders")}
+                for day in run["days"]
+            })
             self.assertEqual([w["status"] for w in windows[:6]], ["Awaiting full window"] * 6)
             first, second = run["reviews"][:2]
             self.assertEqual((first["observation"]["demand_type"], first["observation"]["available_all_day"]),

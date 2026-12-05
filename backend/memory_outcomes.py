@@ -116,6 +116,7 @@ def matched_example(scenario_id, *, model=propose_review, model_name="offline fi
                 reviews.append(review)
             score = score_outcomes(days, start=FIRST_DAY, end=end, rates=RATES,
                                    rules=rules, margins={world["sku"]: RATES["unit_margin"]})
+            score["daily_orders"] = {day.isoformat(): counts for day, counts in score["daily_orders"].items()}
             gross = sum(r["units_sold"] for r in reviews) * RATES["unit_margin"]
             profit = gross - score["holding_cost"] - score["order_cost"]
             score.update(arm=arm, fulfilled_margin_rm=gross, profit_rm=profit)
