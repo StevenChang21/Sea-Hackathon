@@ -124,6 +124,31 @@ The command makes one generation per arm with the same model, prompt and visible
 
 On success the JSON report has `status: "completed"`. Each arm shows its response ID, actual response model, completed proposal and API-reported input, output and total tokens. The separate `simulated_seller_profit_rm` covers the live review day only and equals units sold × unit margin less holding cost and restock fees. A failure exits nonzero, prints guidance to stderr and preserves any reported usage in the JSON. Running the command again can incur additional API usage. Offline replay and ordinary tests run without an API key.
 
+## Replay one demand Record and compare full closing-review Runs
+
+Run the following commands from the repository root with the backend dependencies installed.
+
+```sh
+python -m backend.memory_outcomes replay --output /tmp/frozen-close.json
+python -m backend.memory_outcomes compare --scenario all --output /tmp/simple-memory-runs.json.gz
+cmp /tmp/simple-memory-runs.json.gz runs/simple-memory-runs.json.gz
+```
+
+The frozen 3 December review sells 6 and has one unit left. A fixture author supplied a validated demand Record for earlier exact sales of 4 and 5. The replay runs the same close twice from isolated SQLite snapshots with the current observation and an empty recent Episode log. Removing only that Record raises the estimate from 5 to 6. Orders change from 4 to 5 with no minimum. With a separately disclosed MOQ of 12, both orders are 12. The optional JSON includes policy proposals, dated observations, full Record versions, explicitly cited IDs and versions, submissions and simulated supplier replies. The replay uses a deterministic offline model and local supplier responses.
+
+The [saved full-Run evidence](runs/simple-memory-runs.json.gz) contains four separately matched pairs executed with the offline fixture model. Each arm starts with empty learned Records and the same stock, permission, prompt, policy, recent-log allowance and buyer schedule. The export records the shared World, its hash, the RM rates, each model call and one completed review per scheduled date. Each `days` entry follows the daily scoring contract. Full-run profit uses fulfilled unit margin less closing holding costs and accepted-restock fees. Stock decision cost includes holding costs, accepted-order fees and lost margin. Daily resolution leaves downtime minutes unknown.
+
+| Simple Scenario | Control profit (RM) | Context profit (RM) | Context minus control (RM) | Observable outcome |
+| --- | ---: | ---: | ---: | --- |
+| Ordinary demand | 163.80 | 158.85 | −4.95 | Context fulfilled one fewer unit |
+| Supplier cap | 539.10 | 539.10 | 0.00 | At the one relevant later review, control repeated the question and context used the cap |
+| Guardrail | 84.90 | 84.90 | 0.00 | Both breached at 1/10 on day seven and recovered to 0/10 on day eight |
+| MOQ | 69.15 | 69.15 | 0.00 | Control submitted 1 then 12 on day two. Context submitted 12 first |
+
+Ordinary buyers place one-unit orders while the listing is available. In the guardrail fixture a stale listing also accepts an 11-unit opening order when only 10 units are sellable. The seller cancels that whole order. It contributes one failed order and 11 lost units. Nine distinct one-unit orders are fulfilled on that date. The three-day cap fixture has no complete seven-day window. Question counts pair repeats with later reviews where the same fact was relevant and a dated earlier answer still applied. The export retains original questions, replies, relevance reasons and zero counts.
+
+To run one pair, pass `--scenario simple-ordinary`, `simple-cap`, `simple-guardrail` or `simple-moq`. Adding `--model MODEL_ID` to `compare` makes fresh OpenAI Responses calls for both arms using `OPENAI_API_KEY`. These are one-day-lead-time simulations. The registered campaign comparison and its replay are documented separately below.
+
 ## Score a single saved run
 
 With FastAPI and Vite running, open [Single-run evaluation](http://127.0.0.1:5173/evaluation).
