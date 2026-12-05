@@ -1,5 +1,19 @@
 # SEA Hackathon
 
+## Next-day delivery demo
+
+From the repository root with the backend environment active, open the measured scoreboard:
+
+```sh
+python -m backend.reproduce --bundle runs/next-day-baselines.json.gz
+```
+
+This bundle contains 30 baseline runs across S1, S3 and S5. Every SKU has a known one-day lead time. The deterministic policy asks for the SKU's supplier cap and receives the answer at the next review. Both arms share the same seeded demand and default simulator order limits. The scenarios end on 4 December. In S3 seed 1, both arms ordered zero units of SKU C on 2 December. The deterministic cost was RM31,950.35, including RM30,136 in lost margin. The oracle cost was RM1,914.25. Customer-order counts and exact downtime minutes are pending.
+
+To regenerate the bundle, fetch Evan's simulator branch if needed (`git fetch origin "part-1-(Evan)"`), then run `python -m backend.next_day_baselines --output next-day-new.json.gz`. This uses simulator commit `5dc8dbc3e1eb7147c0b9e5ba5373b43bb3e3941b`, checks each opening receipt against the previous day's accepted order, and verifies costs against the simulator. Each decision records the accepted quantity and the units received at opening. The original scenario JSON files supply demand and cost parameters.
+
+For the full four-arm handoff, add `--delivery-timing next-day` to `backend.collect_runs --runner` below. The runner receives a scenario with the one-day lead time, must disclose that timing to both model arms, and must return `delivery_timing: "next-day"` on each run. The comparison checks this field before pairing runs. Older bundles default to registered timing.
+
 ## Reproduce the four-arm comparison
 
 Activate the Python environment and install the backend and locked frontend dependencies once using the setup below. From the repository root, run:
@@ -16,6 +30,24 @@ The S3 fixture gives RM500 control, RM440 context and RM400 oracle across four e
 
 ### Saved runs and fresh runs
 
+To inspect the **30 original baseline runs with 5/7/10-day delivery** across S1, S3 and S5, use the saved suite:
+
+```sh
+python -m backend.reproduce --bundle runs/registered-baselines.json.gz
+```
+
+Each of the five seeds per scenario includes deterministic and oracle decisions on the same generated world. The suite uses simulator revision `eed8877123e454c87418684a1197a5d49c072d52` and its default order settings. Each day the deterministic arm uses opening stock and prior completed sales. A scripted seller reply becomes available at the next daily review for that SKU. Each run carries the SHA-256 hash of its world for matching future arms. Fulfilment counts and exact downtime minutes are unavailable throughout the suite.
+
+To open the original **S3, seed 1 baseline demo with 5/7/10-day delivery**, run:
+
+```sh
+python -m backend.reproduce --bundle runs/S3-seed-1-comparison.json.gz
+```
+
+The deterministic arm costs **RM8,972.70** and the oracle costs **RM2,147.05**. Their 2 December orders for SKU C are **2** and **0** units respectively. Reset reopens this seed. Control and context are pending. The simulator records daily stockout flags but does not capture exact downtime minutes or distinct customer-order counts, so those metrics and the eligibility comparison are unavailable.
+
+The [decision traces](runs/S3-seed-1-baselines-9c31b7c1.json) record the simulator revision and world hash. The [scoring bundle](runs/S3-seed-1-comparison.json.gz) pairs those decisions with daily closing stock, accepted supplier orders and lost units from the same world. Add `--json` to inspect the recalculated scores without opening a browser.
+
 Pass a team's captured suite with `python -m backend.reproduce --bundle my-runs.json.gz`. A suite contains `source` (`fixture` or `saved-run`), `scenario_revision`, and `runs`. Each run extends the [single-run input](backend/fixtures/test-6.json) with a shared `world_id` for the underlying scenario/seed demand and a chronological `decisions` list. Include an explicit zero order when an arm decides to hold. The scorer derives the replay from these entries.
 
 For control and context, capture the visible inputs actually passed to the decision at the time: listing stock, observed units sold, pause state, an ordered suffix of that arm's earlier entries, and available record versions. Store explicitly cited references on the decision. The collector's [fixture producer](backend/collect_runs.py) illustrates the exact wire format. The reader checks matched world IDs and decision points, the allowed model-input fields and the arm's prior history. The producer owns the isolation of its actual model calls and must log the actual inputs. Supply a world ID derived from the simulated world before policy actions change observations.
@@ -27,6 +59,18 @@ python -m backend.collect_runs --runner your_module:run_arm --output my-runs.jso
 ```
 
 To exercise the same collector now with synthetic outcomes, use `python -m backend.collect_runs --fixture --output scratch-fixture.json.gz`. Always choose a new output filename. Both compressed and plain JSON are supported.
+
+### Oracle arm
+
+For the registered Stage 1 scenarios, call `policy.oracle.plan_oracle(scenario, world, decision_points)` once per seed with the simulator's complete `makeWorld` output. Pass the same `(ISO date, SKU ID)` decision points used by the other arms, or omit them for daily decisions on every SKU. Use each returned row's `orderQty` on its date and SKU. Give the hidden world only to the oracle. The simulator owns outcomes and fulfilment counts.
+
+The oracle minimizes lost margin, supplier order fees and closing-stock holding costs through the last scored day. It starts with the registered stock, applies the supplier cap per order, posts deliveries at opening after the configured lead time, and honors the simulator's default block on orders and sales during a forced pause. The registered caps fit within the default shop-wide limit. Custom seller settings that tighten these limits require a matching optimizer. S3 ends on 4 December, so a 2 December order for SKU C cannot earn credit for 12.12.
+
+To inspect the decisions from an exported world locally, pipe its JSON array into the CLI. For example, in PowerShell:
+
+```powershell
+Get-Content -Raw world.json | python -m policy.oracle --scenario scenarios/S3-campaign-transfer.json
+```
 
 ## Local development
 

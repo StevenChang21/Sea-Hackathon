@@ -58,17 +58,25 @@ def fixture_run(config, seed, arm):
                 world_id=f"fixture/{scenario}/{seed}")
 
 
-def collect(producer, source):
+def scenario_config(name, delivery_timing):
+    config = json.loads((ROOT / "scenarios" / f"{name}.json").read_bytes())
+    if delivery_timing == "next-day":
+        for sku in config["skus"]:
+            sku["lead_time_days"] = 1
+    return config
+
+
+def collect(producer, source, delivery_timing="registered"):
     runs = []
     for name in SCENARIOS:
-        config = json.loads((ROOT / "scenarios" / f"{name}.json").read_bytes())
+        config = scenario_config(name, delivery_timing)
         for seed in config["seeds"]:
             for arm in config["arms"]:
                 run = CapturedRun.model_validate(producer(copy.deepcopy(config), seed, arm))
                 if (run.scenario_id, run.seed, run.arm) != (name, seed, arm):
                     raise ValueError(f"Runner returned the wrong run for {name}/{seed}/{arm}.")
                 runs.append(run)
-    suite = Suite(source=source, scenario_revision=REVISION, runs=runs)
+    suite = Suite(source=source, scenario_revision=REVISION, delivery_timing=delivery_timing, runs=runs)
     compare(suite)
     return suite
 
@@ -78,6 +86,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--fixture", action="store_true")
     mode.add_argument("--runner", metavar="MODULE:FUNCTION", help="Team's simulator runner")
+    parser.add_argument("--delivery-timing", choices=["registered", "next-day"], default="registered")
     parser.add_argument("--output", type=Path, required=True, help="New .json or .json.gz file")
     args = parser.parse_args()
     if args.output.exists():
@@ -88,7 +97,9 @@ def main():
         if not separator:
             parser.error("Specify the runner as MODULE:FUNCTION.")
         producer = getattr(importlib.import_module(module), function)
-    suite = collect(producer, "fixture" if args.fixture else "saved-run")
+    if args.fixture and args.delivery_timing != "registered":
+        parser.error("The synthetic fixture uses registered timing.")
+    suite = collect(producer, "fixture" if args.fixture else "saved-run", args.delivery_timing)
     payload = suite.model_dump_json().encode()
     if args.output.suffix == ".gz":
         payload = gzip.compress(payload, mtime=0)
