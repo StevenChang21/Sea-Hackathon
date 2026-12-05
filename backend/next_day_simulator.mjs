@@ -1,14 +1,9 @@
-// Drive Evan's pinned simulator over a line-delimited JSON pipe to Python.
-import { execFileSync } from "node:child_process";
+// Drive the same simulator used in Inventory and Live comparison.
 import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 
-const source = "5dc8dbc3e1eb7147c0b9e5ba5373b43bb3e3941b:frontend/src/";
-const read = path => execFileSync("git", ["show", source + path], {encoding: "utf8"});
-const moduleUrl = code => "data:text/javascript;base64," + Buffer.from(code).toString("base64");
-const simulator = read("simulation.js").replace("'./settings.js'", JSON.stringify(moduleUrl(read("settings.js"))));
-const { makeWorld, simulate } = await import(moduleUrl(simulator));
-const { defaults, orderDecision } = await import(moduleUrl(read("settings.js")));
+import { makeWorld, simulate } from "../frontend/src/simulation.js";
+import { defaults, orderDecision } from "../frontend/src/settings.js";
 const input = createInterface({input: process.stdin})[Symbol.asyncIterator]();
 async function receive() {
   const line = await input.next();

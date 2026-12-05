@@ -7,11 +7,13 @@ from .scoring import EXAMPLE, SavedRun, score_run
 from .replay import router as replay_router
 from .comparison import ROOT, SAMPLE as COMPARISON_SAMPLE, compare, read_suite
 
-ComparisonDataset = Literal["default", "registered", "next-day"]
+ComparisonDataset = Literal["default", "registered", "next-day", "buyer-orders-offline", "buyer-orders-live"]
 COMPARISON_BUNDLES = {
     "default": COMPARISON_SAMPLE,
     "registered": ROOT / "runs" / "registered-baselines.json.gz",
     "next-day": ROOT / "runs" / "next-day-baselines.json.gz",
+    "buyer-orders-offline": ROOT / "runs" / "campaign-suite-offline-buyer-orders.json.gz",
+    "buyer-orders-live": ROOT / "runs" / "S3-seed-1-gpt-5-mini-buyer-orders.json.gz",
 }
 
 app = FastAPI()

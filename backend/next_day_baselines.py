@@ -36,6 +36,7 @@ def capture(config, seed, world, world_id, arm, trace):
             decisions.append(dict(date=day["date"], sku=key, opening_receipts=row["arrived"],
                                   orderQty=row["order"], cited_records=[]))
         days.append(dict(date=day["date"], closing_stock_units=sum(stock.values()),
+                         total_orders=day["total_orders"], non_fulfilled_orders=day["non_fulfilled_orders"],
                          restock_orders=sum(row["order"] > 0 for row in day["rows"]),
                          lost_units_by_sku=lost, listing_downtime_minutes=None))
     run = CapturedRun(scenario_id=config["id"], seed=seed, arm=arm, world_id=world_id,
