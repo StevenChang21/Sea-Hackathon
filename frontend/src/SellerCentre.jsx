@@ -19,15 +19,17 @@ function Icon({name}) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
 }
-function inventory(shop, sku) {
-  return '#/inventory?shop=' + shop + (sku ? '&sku=' + encodeURIComponent(sku) : '');
-}
 export function SellerHeader({page,shop,overviewDate}) {
   const home = !page || page==='/';
+  const replay = new URLSearchParams(location.hash.split('?')[1]);
+  const returnToReplay = page === '/model/activity' && replay.has('review') ? {review:replay.get('through') || replay.get('review'),
+    ...(replay.has('pattern') ? {pattern:replay.get('pattern')} : {})} : {};
+  const reviewDate = replay.get('review') || (page === '/inventory' && !replay.has('pattern') ? replay.get('date') : null);
+  const agentReview = {pattern:replay.get('pattern') || 'steady', ...(reviewDate ? {review:reviewDate} : {})};
   const links = [
     ['Dashboard',sellerLink('/',shop),home],
-    ['Inventory',page==='/inventory' ? location.hash : sellerLink('/inventory',shop,home ? {date:overviewDate} : {}),page==='/inventory'],
-    ['Live comparison',sellerLink('/model',shop),page==='/model' || page==='/model/sandbox'],
+    ['Inventory',sellerLink('/inventory',shop,home ? {date:overviewDate} : agentReview),page==='/inventory'],
+    ['Live comparison',sellerLink('/model',shop,page === '/inventory' ? agentReview : returnToReplay),page==='/model' || page?.startsWith('/model/')],
     ['Evaluations',sellerLink('/comparison',shop),page==='/comparison' || page?.startsWith('/evaluation')],
     ['Settings',sellerLink('/dashboard',shop),page==='/dashboard']
   ];
@@ -54,9 +56,20 @@ function RecentMovements({days,index,seller,shop}) {
   return <section className="work-panel movements"><h2>Supplier activity</h2>
     {movements.length ? <ul>{movements.map(m=><li key={[m.date,m.sku,m.label].join('-')}>
       <span className="movement-icon" aria-hidden="true">{m.label==='Ordered'?'↗':'↙'}</span>
-      <div><a href={sellerLink('/inventory',shop,{sku:m.sku,detailDate:m.date})}>{m.name}</a><small>{m.label} {m.quantity} units</small></div>
+      <div><a href={sellerLink('/inventory/replay',shop,{sku:m.sku,detailDate:m.date})}>{m.name}</a><small>{m.label} {m.quantity} units</small></div>
       <time dateTime={m.date}>{dateLabel(m.date)}</time></li>)}</ul> : <p>No orders or deliveries recorded through {dateLabel(days[index].date)}.</p>}
   </section>;
+}
+
+export function TradingDayControl({days,index,onSelect}) {
+  const last = days.length-1;
+  return <div className="trading-control">
+    <label htmlFor="trading-day">Trading day</label>
+    <button aria-label="Previous trading day" disabled={index===0} onClick={()=>onSelect(days[index-1].date)}>‹</button>
+    <input id="trading-day" type="date" value={days[index].date} min={days[0].date} max={days[last].date}
+      onChange={e=>{if(e.target.value && e.target.validity.valid) onSelect(e.target.value);}}/>
+    <button aria-label="Next trading day" disabled={index===last} onClick={()=>onSelect(days[index+1].date)}>›</button>
+  </div>;
 }
 
 export function SellerHome({shop,settings,params}) {
@@ -96,24 +109,19 @@ export function SellerHome({shop,settings,params}) {
     .filter(row=>!reviewOnly || needsReview(row)).sort((a,b)=>Number(needsReview(b))-Number(needsReview(a)) || a.remaining-b.remaining);
 
   return <main className="seller-dash">
-    <div className="work-title"><h1>Stock overview</h1>{day && <div className="trading-control">
-      <label htmlFor="trading-day">Trading day</label>
-      <button aria-label="Previous trading day" disabled={index===0} onClick={()=>updateView({date:days[index-1].date,end:days[index-1].date})}>‹</button>
-      <input id="trading-day" type="date" value={day.date} min={days[0].date} max={days[last].date}
-        onChange={e=>{const value=e.target.value;if(value && e.target.validity.valid) updateView({date:value,end:value});}}/>
-      <button aria-label="Next trading day" disabled={index===last} onClick={()=>updateView({date:days[index+1].date,end:days[index+1].date})}>›</button>
-    </div>}</div>
+    <div className="work-title"><h1>Stock overview</h1>{day && <TradingDayControl days={days} index={index}
+      onSelect={date=>updateView({date,end:date})}/>}</div>
     <div className="store-identity"><img src={'/catalog/'+art[shop]+'.webp'} alt="" width="48" height="48"/>
       <div><select aria-label="Active shop" value={shop} onChange={event=>{location.hash=sellerLink('/',event.target.value);}}>
         {sellers.map((entry,i)=><option key={entry.name} value={i}>{entry.name}</option>)}</select><p>{seller.place} · {seller.category}</p></div></div>
     {error ? <p role="alert">{error}</p> : !day ? <p role="status">Loading shop activity…</p> : <>
       <dl className="balance-strip">{[['Available at close','remaining'],['Units sold','sold'],['Units received','arrived'],['Units ordered','order']].map(([label,key])=>
         <div key={key}><dt>{label}</dt><dd>{total(day.rows,key)}</dd></div>)}</dl>
-      <section className="work-panel product-ledger"><div className="section-heading"><h2>Product stock</h2><a href={inventoryUrl}>View inventory <Icon name="arrow"/></a></div>
+      <section className="work-panel product-ledger"><div className="section-heading"><h2>Product stock</h2><a href={inventoryUrl}>View inventory agent <Icon name="arrow"/></a></div>
         <div className="ledger-filters" role="group" aria-label="Filter product stock">{[[false,'All products',day.rows.length],[true,'Needs review',reviewCount]].map(([review,label,count])=>
           <button key={label} aria-pressed={reviewOnly===review} onClick={()=>updateView({list:review?'review':'all'})}>{label} <span>{count}</span></button>)}</div>
         <div className="ledger-scroll"><table><thead><tr><th scope="col">Product</th><th scope="col">Listing</th><th scope="col">Sold</th><th scope="col">At close</th><th scope="col">Ordered</th></tr></thead>
-        <tbody>{rows.map(row=><tr key={row.id}><th scope="row"><a ref={row.id===focusSku ? returnProduct : undefined} href={inventoryUrl+'&sku='+encodeURIComponent(row.id)}>{row.name}</a><small>SKU {row.id}</small></th>
+        <tbody>{rows.map(row=><tr key={row.id}><th scope="row"><a ref={row.id===focusSku ? returnProduct : undefined} href={sellerLink('/inventory/replay',shop,{date:day.date,sku:row.id})}>{row.name}</a><small>SKU {row.id}</small></th>
           <td><span className={needsReview(row)?'stock-status attention':'stock-status'}>{row.paused?'Paused':row.remaining?'In stock':'Sold out'}</span></td><td>{row.sold}</td><td><b>{row.remaining}</b></td><td>{row.order}</td></tr>)}</tbody></table></div>
         {!rows.length && <div className="ledger-empty"><strong>All listings are in stock.</strong><span>No paused or sold-out listings on {dateLabel(day.date)}.</span></div>}
       </section>
@@ -148,7 +156,7 @@ export function Catalog({query}) {
     {groups.map(({seller,index,items})=><section key={seller.name}><div className="catalog-shop">
       <img src={'/catalog/'+art[index]+'.webp'} alt="" width="76" height="76"/>
       <div><h2>{seller.name}</h2><span>{seller.category} · {seller.place}</span></div></div>
-      <ul>{items.map(item=><li key={item.id}><a href={inventory(index,item.id)}><span>{item.name} <small>SKU {item.id}</small></span><Icon name="arrow"/></a></li>)}</ul></section>)}
+      <ul>{items.map(item=><li key={item.id}><a href={sellerLink('/inventory/replay',index,{sku:item.id})}><span>{item.name} <small>SKU {item.id}</small></span><Icon name="arrow"/></a></li>)}</ul></section>)}
     {!count && <a className="market-cta" href="#/search">Browse all products <Icon name="arrow"/></a>}
   </main>;
 }

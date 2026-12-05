@@ -1,12 +1,12 @@
 # Kedai Stockroom simulator scenarios
 
-[Open the public simulator](https://kedai-stockroom-sea-lab.lovableopossum5.chatgpt.site). Select a seller and replay seed, choose a decision policy, then use Next day or drag the timeline. Finish run shows the final scoreboard. Reset rewinds the same run to its first completed trading day. Monetary values in the UI are rounded to whole ringgit.
+[Open the public simulator](https://kedai-stockroom-sea-lab.lovableopossum5.chatgpt.site/#/inventory/replay). Select a seller and replay seed, choose a decision policy, then use Next day or drag the timeline. Finish run shows the final scoreboard. Reset rewinds the same run to its first completed trading day. Monetary values in the UI are rounded to whole ringgit.
 
 ## Daily CSV exports
 
 In **Evaluations → Single-run score**, load a saved run or the example and choose **Export daily orders CSV**. In **Four-arm comparison**, choose the saved dataset, scenario, seed and export arm. The file contains one row per calendar day of the selected run, including raw shop-wide `total_orders` and `non_fulfilled_orders`. Each customer order counts once. The `order_count_status` column distinguishes recorded counts, partial records and unavailable dates. Missing counts are blank, and recorded zero counts are written as zero.
 
-In **Inventory** and **Live comparison**, **Export daily CSV** exports the available replay history. These simulations record units. Their exports contain daily `units_sold` and `unfilled_units`; distinct customer order counts remain blank. A running model comparison exports the completed days for both arms.
+In the **Inventory simulator** and **Model sandbox**, **Export daily CSV** exports the available replay history. These simulations record units. Their exports contain daily `units_sold` and `unfilled_units`; distinct customer order counts remain blank. A running model comparison exports the completed days for both arms.
 
 ## Experiment
 
@@ -14,7 +14,7 @@ How much do the replenishment rules cost when they manage the same Malaysian sho
 
 The numeric fixtures were committed at `3a0b2796ea2cb429a67275cdb2f2dfc747c511f3`. They define 187 trading days from 1 June through 4 December 2026 and five repeatable seeds. The comparison uses the registered 5/7/10-day lead times. The earlier one-day delivery concept and working-capital financing are outside this inventory experiment.
 
-Inventory opens with the Prediction Algorithm. The Demand and stock chart overlays its closing stock with the fixed reorder rule for the same product, seed and trading dates. Both runs use the saved seller limits. The fixed reorder rule reviews inventory after sales. The Prediction Algorithm reviews opening stock after receipts and estimates demand from earlier completed days.
+The **Inventory** tab explains the Live comparison agent’s daily closing reviews. Select a trading day to see its sales evidence, stock target and supplier outcome. Opening a product from the dashboard takes you to its **Inventory simulator** replay, which opens with the Prediction Algorithm. The Demand and stock chart overlays its closing stock with the fixed reorder rule for the same product, seed and trading dates. Both runs use the saved seller limits. The fixed reorder rule reviews inventory after sales. The Prediction Algorithm reviews opening stock after receipts and estimates demand from earlier completed days.
 
 ## Three seller scenarios
 

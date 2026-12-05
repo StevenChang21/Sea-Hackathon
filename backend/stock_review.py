@@ -6,10 +6,14 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
+from fractions import Fraction
+from math import ceil
 from pathlib import Path
 from uuid import uuid4
 
+from backend.adaptive_demand import AdaptiveDemand
 from backend.ordinary_demand import demand_records_from_review, ordinary_demand_inputs, propose_revision
+from backend.restock_terms import RestockTerms
 from backend.review_model import (REVIEW_PROMPT, ReviewModel, disclosed_minimum, propose_review,
                                   validate_proposal, validated_moq_record)
 from backend.review_records import RecordStore, scoped_id
@@ -72,19 +76,20 @@ class ClosingReview:
 
 
 class StockReviewSimulator:
-    """Review one SKU with a one-day lead time. Authorization is a per-order unit limit.
+    """Review one SKU with a one-day lead time. An explicit None authorizes any order size in the simulation.
 
     The supplier returns the whole units accepted from a submission, or zero for
     rejection. A proposal outside permission never reaches the supplier.
     """
 
-    def __init__(self, *, sku: str, first_day: date, initial_stock: int, authorized_units: int,
+    def __init__(self, *, sku: str, first_day: date, initial_stock: int, authorized_units: int | None,
                  supplier: Callable[[date, str, int], int | SupplierResponse], holding_cost_per_unit_day: Decimal,
                  order_fixed_cost: Decimal, supplier_id: str = "supplier",
                  unit_margin: Decimal = Decimal("1"), arm: str = "control",
                  run_id: str | None = None, record_path: str | Path = "runs/stock-review.sqlite3",
                  history_days: int = 14, model: ReviewModel = propose_review,
-                 review_supplier_cap: bool = False,
+                 review_supplier_cap: bool = False, safety_stock_units: int = 0, sellout_growth_percent: int = 0,
+                 restock_terms: RestockTerms | None = None, adaptive_demand: AdaptiveDemand | None = None,
                  seller: Callable[[date, str, str], SellerAnswer | None] | None = None):
         if arm not in ("control", "context") or history_days < 0:
             raise ValueError("Use a control or context arm and a nonnegative history allowance.")
@@ -92,6 +97,11 @@ class StockReviewSimulator:
         self.store = RecordStore(record_path) if arm == "context" else None
         self.history_days = history_days
         self.model = model
+        self.safety_stock_units = safety_stock_units
+        self.sellout_growth_percent = sellout_growth_percent
+        self.adaptive_demand = adaptive_demand
+        self.restock_terms = restock_terms
+        self.cash = restock_terms.opening_cash if restock_terms else None
         self.review_supplier_cap = review_supplier_cap
         self.seller = seller
         self.sku = sku
@@ -161,11 +171,60 @@ class StockReviewSimulator:
                 revision_citations = [*revision_citations, candidate["supersedes"]]
                 context["demand_revision"] = reassessment
         evidence, history, demand_estimate = ordinary_demand_inputs(self.day, visible, recent, pending or records)
+        planning_demand = demand_estimate
+        last_sale = visible
+        if self.sellout_growth_percent and visible["demand_type"] == "unknown":
+            last_sale = next((e["observation"] for e in reversed(recent)
+                              if e["observation"]["demand_type"] != "unknown"), visible)
+        if (self.sellout_growth_percent and last_sale["demand_type"] == "lower_bound"
+                and last_sale["closing_stock"] == closing_stock == listing_stock == 0 and not stock_risk):
+            # Probe above observed sales without turning a sellout into exact demand evidence.
+            sellout_floor = Fraction(last_sale["units_sold"] * (100 + self.sellout_growth_percent), 100)
+            if sellout_floor > (demand_estimate.daily_mean or 0):
+                planning_demand = replace(demand_estimate, daily_mean=sellout_floor)
+                context["sellout_target_units"] = ceil(sellout_floor) + self.safety_stock_units
+        if self.adaptive_demand is not None:
+            forecast = self.adaptive_demand.review(visible, planning_demand.daily_mean, self.sellout_growth_percent)
+            if forecast and not forecast["adopted"]:
+                context["pattern_trial"] = forecast
+            elif forecast:
+                forecast["target"] = forecast["units"] + self.safety_stock_units
+                context["forecast"] = forecast
+                context.pop("sellout_target_units", None)
+                planning_demand = replace(demand_estimate, daily_mean=Fraction(forecast["units"]))
         decision = decide(self.day, history, (), stock, {"lead_time": 1, "supplier_cap": None},
-                          at_close=True, demand_estimate=demand_estimate)
-        economics = dict(expected_demand=demand_estimate.daily_mean, closing_stock=closing_stock,
+                          at_close=True, demand_estimate=planning_demand, safety_stock_units=self.safety_stock_units)
+        if "forecast" in context:
+            decision = replace(decision, reason="learned demand pattern plus safety stock")
+        elif "sellout_target_units" in context:
+            decision = replace(decision, reason="sellout adjustment plus safety stock")
+        economics = dict(expected_demand=planning_demand.daily_mean or 0, closing_stock=closing_stock,
                          unit_margin=self.unit_margin, holding_cost=self.holding_cost_per_unit_day,
                          order_fee=self.order_fixed_cost)
+        terms = self.restock_terms
+        if terms:
+            affordable = max(0, int((self.cash - self.order_fixed_cost) // terms.unit_cost))
+            space = max(0, terms.capacity_units - closing_stock)
+            context["restock_limits"] = {"cash": str(self.cash), "affordable": affordable, "space": space,
+                                         "minimum": terms.minimum_order, "unit_cost": str(terms.unit_cost)}
+
+        def feasible_order(proposal, minimum, cap):
+            if not terms:
+                return supplier_order(proposal, minimum, cap, economics)
+            minimum = max(minimum or 0, terms.minimum_order)
+            limit = min(affordable, space)
+            if cap is not None:
+                limit = min(limit, cap)
+            order = supplier_order(proposal, minimum, limit, economics)
+            if proposal.orderQty and limit < max(proposal.orderQty, minimum):
+                bounds = [name for name, n in (("cash", affordable), ("storage space", space), ("supplier cap", cap)) if n == limit]
+                reason = "Limited by " + " and ".join(bounds)
+                if limit < minimum:
+                    reason += " below the minimum order"
+                return replace(order, reason=reason)
+            return order
+        if self.safety_stock_units:
+            context["safety_stock_units"] = self.safety_stock_units
         context["policy_proposal"] = asdict(decision)
         context["review_supplier_cap"] = self.review_supplier_cap
         if seller_notice is not None:
@@ -195,7 +254,7 @@ class StockReviewSimulator:
         pending.extend(demand_records_from_review(output, context, discarded))
         attempts, responses = [], []
         cap = applicable_cap(context, answers)
-        decision = supplier_order(decision, moq_units(disclosure), cap, economics)
+        decision = feasible_order(decision, moq_units(disclosure), cap)
         if questions:
             decision = replace(decision, question=questions[0]["kind"])
         for event in answers:
@@ -211,7 +270,8 @@ class StockReviewSimulator:
                      and e["valid_from"] == day}
         for attempt_index in range(2):
             quantity = decision.orderQty
-            if quantity <= 0 or (quantity > self.authorized_units and quantity not in approvals):
+            above_permission = self.authorized_units is not None and quantity > self.authorized_units
+            if quantity <= 0 or (above_permission and quantity not in approvals):
                 break
             reply = self.supplier(self.day, self.sku, quantity)
             response = reply if isinstance(reply, SupplierResponse) else SupplierResponse(reply, self.sku)
@@ -238,11 +298,15 @@ class StockReviewSimulator:
             if attempt_index or minimum is None or not response.before_cutoff:
                 break
             disclosure = event
-            decision = supplier_order(decision, minimum, cap, economics)
+            decision = feasible_order(decision, minimum, cap)
 
         submitted = attempts[-1].submitted_units if attempts else None
         accepted = attempts[-1].response.accepted_units if attempts else None
         fee = self.order_fixed_cost if accepted else Decimal(0)
+        if terms:
+            # Purchases settle at close. Today's sales become spendable the next morning.
+            self.cash -= (accepted or 0) * terms.unit_cost + fee
+            self.cash += sold * (terms.unit_cost + self.unit_margin)
         written = [self.store.save(run_id=self.run_id, supplier_id=self.supplier_id, sku=self.sku,
                                    day=self.day, record=r) for r in pending] if self.store else []
         review = ClosingReview(self.day, self.sku, delivered, sold, closing_stock, holding_cost,

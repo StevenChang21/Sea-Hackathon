@@ -1,7 +1,10 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
 
+from .supplier_week import COMPARISON_DAYS, recorded_week
+from .restock_terms import RestockTerms
 from .policy_trace import policy_trace
 from .scoring import EXAMPLE, SavedRun, score_run
 from .replay import router as replay_router
@@ -40,3 +43,14 @@ def score(run: SavedRun):
         return score_run(run)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+class DemandPattern(BaseModel):
+    terms: RestockTerms = RestockTerms()
+    buyers: Annotated[list[Annotated[int, Field(strict=True, ge=0, le=2**31 - 1)]],
+                      Field(min_length=COMPARISON_DAYS, max_length=COMPARISON_DAYS)]
+
+
+@app.post("/api/simulation/week")
+def simulate_demand_pattern(pattern: DemandPattern):
+    return recorded_week(pattern.buyers, pattern.terms)

@@ -101,7 +101,7 @@ export default function Stockroom({settings, shop=settings.seller, initialDate, 
   return <>
     <main className="inventory-replay"><div className="page-title"><div><h1>Inventory simulator</h1><p>{seller.place} · {seller.category} · {seller.scenario}</p></div>
     <div className="run-fields">
-      <label>Seller<select aria-label="Seller" value={shop} onChange={e=>{location.hash=sellerLink('/inventory',e.target.value,day ? {date:day.date} : {});}}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name}</option>)}</select></label>
+      <label>Seller<select aria-label="Seller" value={shop} onChange={e=>{location.hash=sellerLink('/inventory/replay',e.target.value,day ? {date:day.date} : {});}}>{sellers.map((s,i)=><option key={s.name} value={i}>{s.name}</option>)}</select></label>
       <label>Decision policy<select aria-label="Decision policy" value={key} onChange={e=>setKey(e.target.value)}>{policyEntries.map(([k,p])=><option value={k} key={k}>{p.label}</option>)}</select></label>
       <label>Seed<select aria-label="Seed" value={seed} onChange={e=>setSeed(Number(e.target.value))}>{seller.fixture.seeds.map(n=><option key={n}>{n}</option>)}</select></label>
     </div></div>

@@ -41,16 +41,20 @@ function App() {
   }, []);
   const [settings,setSettings] = useState(readSettings);
   const [settingsDraft,setSettingsDraft] = useState(settings);
-  const [page, search] = route.slice(1).split('?');
+  const [path, search] = route.slice(1).split('?');
   const params = new URLSearchParams(search);
+  const stockDetail = path === '/inventory' && ['sku','detailDate','policy'].some(key=>params.has(key));
+  const page = stockDetail ? '/inventory/replay' : path;
   const home = !page || page === '/';
   const catalog = page === '/search';
   const dashboard = page === '/dashboard';
   const sandbox = page === '/model/sandbox';
   const model = page === '/model';
+  const activity = page === '/model/activity';
+  const inventory = page === '/inventory';
   const report = reports.find(item => item.path === page);
   const ReportPage = report?.page;
-  const pageName = report?.label ?? (home ? 'Stock overview' : catalog ? 'Shop directory' : dashboard ? 'Shop settings' : sandbox ? 'Model sandbox' : model ? 'Live comparison' : 'Inventory');
+  const pageName = report?.label ?? (home ? 'Stock overview' : catalog ? 'Shop directory' : dashboard ? 'Shop settings' : sandbox ? 'Model sandbox' : activity ? 'Agent activity' : model ? 'Live comparison' : inventory ? 'Inventory agent' : 'Inventory simulator');
   useEffect(() => { document.title = pageName + ' · Reorder Lah'; }, [pageName]);
   const shop = sellersIndex(params.get('shop'),settings.seller);
   const initialPolicy = params.get('policy')==='fixed' ? 'fixed' : 'jordan';
@@ -58,7 +62,7 @@ function App() {
     <SellerHeader page={page} shop={shop} overviewDate={params.get('date') || sellers[shop].fixture.horizon.end}/>
     {home ? <SellerHome key={shop} shop={shop} settings={settings} params={params}/> : catalog ? <Catalog query={params.get('q') || ''}/> : report ? <ReportPage><nav className="report-links" aria-label="Evaluation reports">
       {reports.map(item=><a key={item.path} href={sellerLink(item.path,shop)} aria-current={item===report?'page':undefined}>{item.label}</a>)}
-    </nav></ReportPage> : dashboard ? <Merchant shop={shop} settings={settings} draft={settingsDraft} setDraft={setSettingsDraft} onSave={setSettings}/> : sandbox ? <ModelRoom key={shop} settings={settings} shop={shop}/> : model ? <SupplierWeek shop={shop}/> :
+    </nav></ReportPage> : dashboard ? <Merchant shop={shop} settings={settings} draft={settingsDraft} setDraft={setSettingsDraft} onSave={setSettings}/> : sandbox ? <ModelRoom key={shop} settings={settings} shop={shop}/> : (model || activity || inventory) ? <SupplierWeek shop={shop} params={params} page={page}/> :
       <Stockroom key={initialPolicy} initialPolicy={initialPolicy} settings={settings} shop={shop} initialDate={params.get('detailDate') || params.get('date')} selectedSku={params.get('sku')}/>}</div>;
 }
 function sellersIndex(value, fallback) {

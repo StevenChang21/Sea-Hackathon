@@ -51,6 +51,7 @@ def decide(
     *,
     at_close: bool = False,
     demand_estimate: DemandEstimate | None = None,
+    safety_stock_units: int = 0,
 ) -> Decision:
     """Use one SKU's observed history and disclosed replies. None is an explicit unknown.
 
@@ -84,7 +85,7 @@ def decide(
         return Decision(0, pause, question, "awaiting supplier cap")
     cap = seller_replies["supplier_cap"]
     demand = demand_estimate or estimate(history, first_selling_day, campaigns)
-    if demand.daily_mean is None:
+    if demand.daily_mean is None and not safety_stock_units:
         return Decision(0, pause, None, "insufficient demand evidence", unchecked_cap=cap is None)
 
     lift = learn_campaign_lift(history, first_selling_day, campaigns)
@@ -96,18 +97,21 @@ def decide(
         campaign = selling_day in campaigns
         unknown_lift |= campaign and lift is None
         projected += inbound[selling_day]
-        projected -= demand.expected_units(campaign=campaign, lift=lift)
+        projected -= demand.expected_units(campaign=campaign, lift=lift) or 0
         if offset < lead:
             # Sales lost before arrival cannot become backorders.
             projected = max(0, projected)
         else:
             # The order must cover the largest shortfall before any later receipts.
-            needed = max(needed, -projected)
+            needed = max(needed, safety_stock_units - projected)
 
     quantity = ceil(needed)
     if cap is not None:
         quantity = min(quantity, cap)
-    return Decision(quantity, pause, None, "lead-time coverage", cap is None, unknown_lift)
+    reason = "lead-time coverage"
+    if safety_stock_units:
+        reason = "forecast plus safety stock" if demand.daily_mean is not None else "safety stock only"
+    return Decision(quantity, pause, None, reason, cap is None, unknown_lift)
 
 def apply_supplier_minimum(decision: Decision, minimum: int, *, expected_demand: Fraction,
                            closing_stock: int, unit_margin: Decimal,

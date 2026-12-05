@@ -20,9 +20,9 @@ In the first planned supplier scenario, the only supplier quantity constraint is
 
 The committed scenario files and SKU table below still describe the original 5-, 7-, and 10-day lead times. A run using those files evaluates the original timing. In S3, the horizon ends on 4 December, so the 12 December decision is a planning example unless the scenario is extended.
 
-### One-week comparison for the seller demo
+### 30-day comparison for the seller demo
 
-Compare the fixed reorder rule and the agent over the same seven days, with the same starting stock, buyer arrivals and supplier terms. Show buyers served first and weekly simulated seller profit in RM beside it. Each buyer in this demo requests one unit.
+Compare the fixed reorder rule and the agent over the same 30 days, with the same starting stock, buyer arrivals and supplier terms. Show buyers served first and cumulative simulated seller profit in RM beside it. Each buyer in this demo requests one unit. The agent uses Person 2’s stock calculation, with today’s observation and its two previous reviews visible at each close. For Live comparison, the agent uses dated visible sales from this run to propose rules and tests them against Jordan on subsequent observations. Show the dates used for the chosen estimate alongside any earlier evidence retrieved from a Record.
 
 To show what the agent learned, save the state of a later stock review where an earlier demand Record is relevant. Replay that review with and without the Record, keeping stock, recent observations and supplier terms identical. Show the evidence, the accepted restock quantity and how many of the next morning’s buyers each quantity serves. Report a tie when both quantities serve the same number of buyers.
 

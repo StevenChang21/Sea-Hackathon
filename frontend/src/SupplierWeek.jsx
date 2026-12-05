@@ -1,115 +1,161 @@
 import React, {useEffect, useState} from 'react';
-import week from './supplierWeek.json';
+import DemandPatternPicker, {comparisonDays, demandPatterns, extendPattern, savePattern, selloutGrowthPercent, simulatePattern} from './DemandPatternPicker';
 import {sellerLink} from './sellerNavigation';
 import WeekChart, {InfoTip} from './WeekChart';
+import RestockSettings from './RestockSettings';
+import InventoryAgent from './InventoryAgent';
+import {AgentActivity, learning, orderTitle, reviewIndex, shortDate} from './WeekActivity';
 import './supplierWeek.css';
 
-const scenes = [
-  ['The first supplier check', 'Both agents need 18 units. The seller tells them the supplier accepts up to 15 per order.'],
-  ['The delivery arrives', 'Eight units sell today. Both agents have enough on the shelf to skip a restock.'],
-  ['The cap matters again', 'After 42 sales, seven units remain. Watch how each agent checks the same 18-unit proposal.'],
-  ['Demand exceeds the delivery', 'All 22 available units sell. Both agents place another 15-unit restock.'],
-  ['A smaller restock', 'Both agents order just one unit. Control asks about the cap again.'],
-  ['The shelf sells out', 'Eight units sell. Both agents submit the same restock for tomorrow.'],
-  ['The weekly result', 'Both agents placed the same restocks. The difference is how often the seller had to repeat an answer.'],
-];
 const money = value => 'RM' + Number(value).toLocaleString('en-MY', {minimumFractionDigits:2, maximumFractionDigits:2});
-const dateLabel = (date, options) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', {...options, timeZone:'UTC'});
-const shortDate = date => dateLabel(date, {day:'numeric', month:'short'});
-const turningPoint = week.control.findIndex((day, i) => day.repeats > week.context[i].repeats);
-const lastDay = week.control.length - 1;
-
-function AgentPane({day, context = false}) {
-  const asks = day.answer !== null;
-  const usesRecord = !asks && day.candidate !== null && day.record;
-  let action = day.ordered ? 'Submitted a restock' : 'Skipped the restock';
-  let evidence = day.ordered ? 'The stock review produced an accepted supplier order.' : 'No units were ordered at this review.';
-  if (asks) {
-    action = day.repeats ? 'Asked the seller again' : 'Asked the seller';
-    evidence = `Seller confirmed a maximum of ${day.answer} units per order.`;
-    if (day.record) evidence += ` Saved as supplier cap v${day.record.version}.`;
-  } else if (usesRecord) {
-    action = 'Used the saved answer';
-    evidence = `Supplier cap v${day.record.version} · ${shortDate(day.record.date)}. The seller confirmed a maximum of ${day.record.units} units per order.`;
-  } else if (day.candidate !== null) {
-    evidence = 'The cap was available in the recent review history.';
-  }
-  return <section className={'week-pane' + (context ? ' context-pane' : '')} aria-label={context ? 'Our agent' : 'Control'}>
-    <div className="week-identity"><h3>{context ? 'Our agent' : 'Control'}</h3>
-      <InfoTip label={context ? 'About our agent and its decision' : 'About Control and its decision'}>
-        {context ? 'Uses recent history and saved records.' : 'Uses recent history only.'} {evidence}
-      </InfoTip></div>
-    <h4>{action}</h4>
-    {(asks || usesRecord) && <p className="week-evidence">{usesRecord ? 'Saved cap' : 'Seller reply'} · {asks ? day.answer : day.record.units} units
-      {day.record && <> · {shortDate(day.record.date)} · v{day.record.version}</>}</p>}
-    <dl className="week-stock">
-      {[['Units sold',day.sold],['At close',day.closing],['Ordered',day.ordered]].map(([label,value]) =>
-        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-    </dl>
+function PolicyPane({days, week, index, agent = false, logLink}) {
+  const day = days[index];
+  const name = agent ? 'Our agent' : 'Fixed reorder';
+  const selloutRule = week.selloutGrowthPercent ? ` After a sellout, plans for at least ${week.selloutGrowthPercent}% above units sold.` : '';
+  const detail = agent
+    ? day.patternTrial !== undefined
+      ? `Learns rules from observed sales and checks their next-day predictions against Jordan’s. A rule with lower tested error can set the estimate. Adds ${week.safetyStockUnits} buffer units.`
+      : day.forecast !== undefined ? `Checks trends and cycles against its usual estimate. Adds ${week.safetyStockUnits} buffer units.`
+      : `Averages in-stock sales from recent reviews and saved records.${selloutRule} Adds ${week.safetyStockUnits ?? 0} buffer units.`
+    : 'Requests 25 units when stock on hand plus incoming stock falls to 10 or less.';
+  return <section className={'week-pane' + (agent ? ' context-pane' : '')} aria-label={name}>
+    <div className="week-pane-intro">
+      <div className="week-pane-title">
+        <h2>{name}</h2><InfoTip label={'About ' + name}>{detail}</InfoTip>
+        <strong className="week-order" aria-live={agent ? 'polite' : undefined}>{orderTitle(day)}</strong>
+      </div>
+      {agent ? <p className="week-learning"><strong>Learned today</strong> {learning(day,days[index-1])}{' '}
+        <a className="week-log-link" href={logLink}>View action log <span aria-hidden="true">→</span></a></p>
+        : <p>{detail}</p>}
+    </div>
+    <WeekChart days={days} week={week} index={index} fixed={!agent}/>
   </section>;
 }
 
-function Scorecard({control, context, complete, index}) {
-  const saved = control.repeats - context.repeats;
-  const profitDelta = Number(context.profit) - Number(control.profit);
-  const rate = d => d.nfr == null ? d.windowStatus : `${(100 * d.nfr).toFixed(0)}% · ${d.failed} of ${d.orders} orders · ${d.windowStatus}`;
-  const repeats = d => d.opportunities ? `${d.repeats} in ${d.opportunities} ${d.opportunities === 1 ? 'review' : 'reviews'}` : '0 · No later reviews';
+function MemoryReplay({replay, nextDayVisible}) {
+  const [withRecord, setWithRecord] = useState(true);
+  const fork = replay[withRecord ? 'with_record' : 'without_record'];
+  const day = shortDate(replay.date);
+  return <section className="week-memory" aria-label="Replay the agent’s decision">
+    <h3>Replay our agent’s {day} decision</h3>
+    <fieldset><legend>Earlier demand record</legend>
+      {[[true,'With saved record'],[false,'Withhold record']].map(([enabled, label]) =>
+        <label key={label}><input type="radio" name="demand-record" checked={withRecord === enabled}
+          onChange={() => setWithRecord(enabled)}/>{label}</label>)}</fieldset>
+    <p aria-live="polite"><strong>{fork.ordered} units ordered</strong> on {day}.{' '}
+      {nextDayVisible && <> This quantity serves <strong>{fork.nextDayServed} buyers</strong> the next morning.</>}</p>
+  </section>;
+}
+
+function Scorecard({baseline, agent, complete}) {
+  const buyers = agent.served - baseline.served;
+  const profit = Number(agent.profit) - Number(baseline.profit);
+  const rate = d => d.nfr == null ? d.windowStatus : `${(100 * d.nfr).toFixed(0)}% · ${d.failed} of ${d.orders} orders`;
   const measures = [
-    ['Simulated seller profit',d => money(d.profit)],
+    ['Buyers served',d => d.served],
+    ['Seller profit',d => money(d.profit)],
     ['Stock decision cost',d => money(d.cost)],
-    ['7-day non-fulfilment · target <10%',rate],
-    ['Repeated seller questions',repeats],
+    ['7-day non-fulfilment',rate],
   ];
   return <section className="week-score" aria-label="Performance scorecard">
-    <div className="week-score-heading"><h2>{complete ? 'Weekly scorecard' : 'Performance to date'}</h2>
-      <span>Through {shortDate(control.date)}</span></div>
-    <p className="week-delta">{saved ? <strong>{saved} fewer repeat {saved === 1 ? 'question' : 'questions'}</strong> : 'Repeat questions are even'}
-      <span> · {money(Math.abs(profitDelta))} {profitDelta === 0 ? 'profit difference' : profitDelta > 0 ? 'more profit' : 'less profit'}</span></p>
-    <WeekChart week={week} index={index}/>
-    <table><thead><tr><th scope="col">KPI</th><th scope="col">Control</th><th scope="col">Our agent</th></tr></thead>
-      <tbody>{measures.map(([label,format]) => <tr key={label}><th scope="row">{label}</th><td>{format(control)}</td><td>{format(context)}</td></tr>)}</tbody></table>
+    <div className="week-score-heading"><h2>{complete ? 'Final scorecard' : 'Performance to date'}</h2>
+      <p className="week-delta">{buyers ? <strong>Our agent served {Math.abs(buyers)} {buyers > 0 ? 'more' : 'fewer'} buyers</strong> : 'Both served the same number of buyers'}
+        <span> · {money(Math.abs(profit))} {profit === 0 ? 'profit difference' : profit > 0 ? 'more profit for our agent' : 'less profit for our agent'}</span></p>
+      <span>Through {shortDate(baseline.date)}</span></div>
+    <table className="week-comparison-score"><thead><tr><th scope="col">Policy</th>
+      {measures.map(([label]) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+      <tbody>{[['Fixed reorder',baseline],['Our agent',agent]].map(([policy,day]) =>
+        <tr key={policy}><th scope="row">{policy}</th>{measures.map(([label,format]) => <td key={label}>{format(day)}</td>)}</tr>)}</tbody></table>
     <details><summary>Stock decision cost breakdown</summary>
-      <table><thead><tr><th scope="col">Cost</th><th scope="col">Control</th><th scope="col">Our agent</th></tr></thead>
+      <table><thead><tr><th scope="col">Cost</th><th scope="col">Fixed reorder</th><th scope="col">Our agent</th></tr></thead>
         <tbody>{[['Lost margin','lost'],['Holding cost','holding'],['Restock fees','fees']].map(([label,key]) =>
-          <tr key={key}><th scope="row">{label}</th><td>{money(control[key])}</td><td>{money(context[key])}</td></tr>)}</tbody></table>
-      <InfoTip label="How lost margin and non-fulfilment are counted">Unplaced demand after a sellout contributes to lost margin. Non-fulfilment counts only orders buyers placed.</InfoTip>
+          <tr key={key}><th scope="row">{label}</th><td>{money(baseline[key])}</td><td>{money(agent[key])}</td></tr>)}</tbody></table>
+      <p>Buyers who reach an empty shelf cannot place an order. The simulator counts their lost margin. Non-fulfilment counts cancellations of placed orders.</p>
     </details>
   </section>;
 }
 
-export default function SupplierWeek({shop}) {
-  const [index,setIndex] = useState(0);
-  const [playing,setPlaying] = useState(false);
-  const control = week.control[index], context = week.context[index];
-  const complete = index === lastDay;
-  const scorecard = <Scorecard key="score" control={control} context={context} complete={complete} index={index}/>;
-  const panes = <div key="panes" className="week-panes"><AgentPane day={control}/><AgentPane day={context} context/></div>;
+export default function SupplierWeek({shop,params,page}) {
+  const patterns = demandPatterns();
+  const id = params.get('pattern') || 'steady';
+  const saved = patterns.find(p => p.id === id);
+  const [updated,setUpdated] = useState(null);
+  const pattern = updated?.id === id ? updated : saved;
+  const legacy = pattern && (pattern.week.judgeDemand.length !== comparisonDays || pattern.week.selloutGrowthPercent !== selloutGrowthPercent
+    || !pattern.week.terms || pattern.week.agent[0]?.patternTrial === undefined);
   useEffect(() => {
-    if (!playing) return;
+    if (!legacy) return;
+    const request = new AbortController();
+    simulatePattern(extendPattern(saved.week.judgeDemand), request.signal, saved.week.terms).then(week => {
+      if (request.signal.aborted) return;
+      const rebuilt = {...saved,week};
+      setUpdated(rebuilt);
+      savePattern(rebuilt);
+    }).catch(() => {
+      // The original saved replay remains available offline.
+    });
+    return () => request.abort();
+  }, [id,legacy]);
+  if (!pattern) return <main><h1>Demand pattern unavailable</h1><p>Custom patterns are saved in the browser that created them.</p>
+    {page === '/inventory' ? <a href={sellerLink('/inventory',shop)}>Open inventory agent</a> : <a href={sellerLink('/model',shop)}>Open Live comparison</a>}</main>;
+  if (page === '/inventory') return <InventoryAgent shop={shop} params={params} pattern={pattern} patterns={patterns}/>;
+  if (page === '/model/activity') return <AgentActivity shop={shop} params={params} pattern={pattern}/>;
+  return <ComparisonWeek key={id} shop={shop} params={params} pattern={pattern} patterns={patterns} onConfigure={setUpdated}/>;
+}
+
+function ComparisonWeek({shop,params,pattern,patterns,onConfigure}) {
+  const week = pattern.week;
+  const lastDay = week.agent.length - 1;
+  const index = reviewIndex(week,params.get('review'));
+  const turningPoint = week.agent.findIndex(day => day.date === week.memoryReplay?.date);
+  const [playing,setPlaying] = useState(false);
+  const [mobileArm,setMobileArm] = useState('agent');
+  const agent = week.agent[index];
+  const complete = index === lastDay;
+  function selectDay(i, id = pattern.id) {
+    location.replace(sellerLink('/model',shop,{pattern:id,review:week.agent[i].date}));
+  }
+  useEffect(() => {
+    if (!playing || complete) return;
     const timer = setTimeout(() => {
       const next = index + 1;
-      setIndex(next);
-      if (next === turningPoint || next === lastDay) setPlaying(false);
+      selectDay(next);
+      if (next === lastDay) setPlaying(false);
     }, 2300);
     return () => clearTimeout(timer);
-  }, [playing,index]);
+  }, [playing,index,pattern.id,shop]);
   function play() {
-    if (complete) setIndex(0);
+    if (complete) selectDay(0);
     setPlaying(!playing);
   }
-  return <main className="supplier-week">
-    <div className="page-title"><div><h1>Live comparison</h1><p>Recorded supplier-cap replay · 1–7 December 2026 · Offline simulation</p></div>
+  return <main className="supplier-week comparison-week">
+    <div className="week-page-title"><h1>Live comparison</h1><span>Simulated · SKU {week.terms?.sku ?? 'A'} · Dec 2026</span>
+      <div className="week-options"><DemandPatternPicker pattern={pattern} patterns={patterns} onPause={() => setPlaying(false)}
+        onSelect={id => {setPlaying(false); selectDay(index,id);}}/>
+        <RestockSettings pattern={pattern} onApply={onConfigure} onPause={() => setPlaying(false)}/>
+      </div>
       <a href={sellerLink('/model/sandbox',shop)}>Model sandbox</a></div>
-    <section className="week-clock" aria-label="Replay controls">
-      <div className="week-clock-head"><div><span>Day {index + 1} of {week.control.length} · {shortDate(control.date)}</span>
-        <h2>{scenes[index][0]}</h2></div>
-        <button className="primary" onClick={play}>{playing ? 'Pause' : complete ? 'Replay week' : index === 0 ? 'Play week' : 'Continue'}</button></div>
-      <p>{scenes[index][1]}</p>
-      <div className="week-days" role="group" aria-label="Select replay day">{week.control.map((d,i) =>
-        <button key={d.date} aria-label={shortDate(d.date)} aria-current={index === i ? 'date' : undefined}
-          onClick={() => {setPlaying(false); setIndex(i);}}><small>{dateLabel(d.date, {weekday:'short'})}</small><b>{shortDate(d.date)}</b></button>)}</div>
-      <p role="status" className="week-status">{playing ? 'Playing' : index === turningPoint ? 'Paused at the first repeat question' : complete ? 'Replay complete' : 'Ready to play'}</p>
-    </section>
-    {complete ? [scorecard, panes] : [panes, scorecard]}
+    <div className="week-comparison-layout">
+      <section className="week-clock" aria-label="Replay controls">
+        <div className="week-timeline">
+          <label htmlFor="comparison-timeline"><strong>{shortDate(agent.date)}</strong><small>Day {index + 1} of {week.agent.length}</small></label>
+          <input id="comparison-timeline" type="range" aria-label="Replay day" aria-orientation="vertical" aria-valuetext={shortDate(agent.date)}
+            min="0" max={lastDay} step="1" value={index}
+            onChange={e => {setPlaying(false); selectDay(Number(e.target.value));}}/>
+          <button className="primary" onClick={play}>{playing ? 'Pause' : complete ? 'Replay' : 'Play'}</button>
+        </div>
+      </section>
+      <div className="week-comparison-body">
+        <div className="week-mobile-policy" role="group" aria-label="Policy charts">
+          <button aria-pressed={mobileArm === 'fixed'} onClick={() => setMobileArm('fixed')}>Fixed reorder <strong>{orderTitle(week.fixed[index])}</strong></button>
+          <button aria-pressed={mobileArm === 'agent'} onClick={() => setMobileArm('agent')}>Our agent <strong>{orderTitle(agent)}</strong></button>
+        </div>
+        <div className="week-panes" data-mobile-arm={mobileArm}><PolicyPane days={week.fixed} week={week} index={index}/>
+          <PolicyPane days={week.agent} week={week} index={index} agent
+            logLink={sellerLink('/model/activity',shop,{pattern:pattern.id,review:agent.date,through:agent.date})}/></div>
+        <Scorecard baseline={week.fixed[index]} agent={agent} complete={complete}/>
+      </div>
+    </div>
+    {turningPoint >= 0 && index >= turningPoint && <MemoryReplay replay={week.memoryReplay} nextDayVisible={index > turningPoint}/>}
   </main>;
 }
