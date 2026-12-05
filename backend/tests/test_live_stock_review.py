@@ -1,0 +1,141 @@
+import io
+import json
+import os
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
+
+import httpx
+
+from backend.live_stock_review import main
+
+
+KEY = "sk-fixture-only-for-test"
+PROPOSAL = {"records": [], "cited_records": [], "question": None}
+
+
+def response(arm, body):
+    context = json.loads(body["input"])
+    proposal = {**PROPOSAL, "cited_records": [r["ref"] for r in context["records"]]}
+    message = {"id": "msg_1", "type": "message", "role": "assistant", "status": "completed",
+               "content": [{"type": "output_text", "annotations": [], "text": json.dumps(proposal)}]}
+    return {"id": "resp_" + arm, "object": "response", "created_at": 1,
+            "model": "actual-snapshot", "status": "completed", "output": [message],
+            "usage": {"input_tokens": 81 if arm == "control" else 99, "output_tokens": 17,
+                      "total_tokens": 98 if arm == "control" else 116}}
+
+
+def invoke(handler):
+    out, err = io.StringIO(), io.StringIO()
+    with (patch.dict(os.environ, {"OPENAI_API_KEY": KEY}),
+          httpx.Client(transport=httpx.MockTransport(handler)) as http,
+          redirect_stdout(out), redirect_stderr(err)):
+        code = main(["--model", "selected-model"], http_client=http)
+    return code, out.getvalue(), err.getvalue()
+
+
+class LiveStockReviewTests(unittest.TestCase):
+    def test_two_matched_requests_report_actual_usage_and_simulated_profit_separately(self):
+        requests = []
+
+        def reply(request):
+            self.assertEqual(request.url, "https://api.openai.com/v1/responses")
+            self.assertEqual(request.headers["Authorization"], "Bearer " + KEY)
+            body = json.loads(request.content)
+            requests.append(body)
+            arm = ["control", "context"][len(requests) - 1]
+            return httpx.Response(200, json=response(arm, body))
+
+        code, out, err = invoke(reply)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(len(requests), 2)
+        self.assertEqual([r["model"] for r in requests], ["selected-model"] * 2)
+        self.assertEqual(requests[0]["instructions"], requests[1]["instructions"])
+        self.assertTrue(all(0 < r["max_output_tokens"] <= 1024 and not r["store"] for r in requests))
+        control, context = [json.loads(r["input"]) for r in requests]
+        self.assertEqual(control.pop("records"), [])
+        self.assertEqual([r["kind"] for r in context.pop("records")], ["supplier_moq"])
+        self.assertEqual(control, context)
+        report = json.loads(out)
+        self.assertEqual((report["source"], report["status"], report["requested_model"]),
+                         ("openai_responses", "completed", "selected-model"))
+        for arm, input_tokens, total in (("control", 81, 98), ("context", 99, 116)):
+            result = report["arms"][arm]
+            self.assertEqual((result["response_id"], result["response_model"], result["status"]),
+                             ("resp_" + arm, "actual-snapshot", "completed"))
+            self.assertEqual(result["proposal"]["records"], [])
+            self.assertEqual(len(result["proposal"]["cited_records"]), int(arm == "context"))
+            self.assertEqual(result["api_usage"], {"input_tokens": input_tokens, "output_tokens": 17,
+                                                   "total_tokens": total})
+            self.assertEqual(result["simulated_seller_profit_rm"], "40.00")
+        for secret in (KEY, "713"):
+            self.assertNotIn(secret, str(requests) + out + err)
+
+    def test_incomplete_context_generation_preserves_reported_usage_and_fails_the_pair(self):
+        calls = []
+
+        def reply(request):
+            calls.append(request)
+            arm = "control" if len(calls) == 1 else "context"
+            data = response(arm, json.loads(request.content))
+            if arm == "context":
+                data.update(status="incomplete", incomplete_details={"reason": "max_output_tokens"})
+            return httpx.Response(200, json=data)
+
+        code, out, err = invoke(reply)
+        self.assertEqual(len(calls), 2)
+        self.assertNotEqual(code, 0)
+        self.assertIn("incomplete", err.lower())
+        report = json.loads(out)
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["arms"]["control"]["status"], "completed")
+        failed = report["arms"]["context"]
+        self.assertEqual(failed["api_usage"]["total_tokens"], 116)
+        self.assertNotIn("proposal", failed)
+
+    def test_funded_project_errors_sanitize_api_messages_and_stop_after_one_attempt(self):
+        for status, code, advice in [(401, "invalid_api_key", "OPENAI_API_KEY"),
+                                     (403, "permission_denied", "model"),
+                                     (404, "model_not_found", "model"),
+                                     (429, "insufficient_quota", "quota"),
+                                     (429, "rate_limit_exceeded", "rate limit")]:
+            with self.subTest(status=status, code=code):
+                calls = []
+
+                def reject(request):
+                    calls.append(request)
+                    return httpx.Response(status, json={"error": {"message": "Rejected " + KEY, "code": code}})
+
+                exit_code, out, err = invoke(reject)
+                self.assertEqual(len(calls), 1)
+                self.assertNotEqual(exit_code, 0)
+                self.assertIn(advice, err)
+                self.assertNotIn(KEY, out + err)
+                self.assertEqual(json.loads(out)["status"], "failed")
+
+    def test_success_requires_a_proposal_response_identity_and_actual_token_counts(self):
+        for missing in ("proposal", "usage", "model", "id"):
+            with self.subTest(missing=missing):
+                def reply(request):
+                    data = response("control", json.loads(request.content))
+                    if missing == "proposal":
+                        data["output"][0]["content"][0]["text"] = "{}"
+                    else:
+                        data.pop(missing)
+                    return httpx.Response(200, json=data)
+
+                code, out, err = invoke(reply)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(json.loads(out)["status"], "failed")
+                self.assertIn("control review failed", err)
+
+    def test_discarded_seller_question_fails_the_smoke(self):
+        def reply(request):
+            data = response("control", json.loads(request.content))
+            data["output"][0]["content"][0]["text"] = json.dumps({**PROPOSAL, "question": "invented"})
+            return httpx.Response(200, json=data)
+
+        code, out, err = invoke(reply)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(json.loads(out)["arms"]["control"]["api_usage"]["total_tokens"], 98)
+        self.assertIn("discarded", err)

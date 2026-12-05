@@ -112,6 +112,18 @@ a fixed RM3 fee. Those 2 units arrive before buyers purchase 6 units the next da
 At that close, the proposed 6-unit order exceeds the seller's 2-unit permission.
 Its submission and acceptance fields are null, and the fee is zero.
 
+### Check a live OpenAI stock review
+
+Use the Terminal where you exported the server-side `OPENAI_API_KEY` for the API project holding the promotion. From the integration checkout with the backend environment active, run the following command if the project has access to `gpt-4.1-mini`. Otherwise substitute a Responses model ID available to that project. [OpenAI API key setup](https://developers.openai.com/api/docs/quickstart)
+
+```sh
+python -m backend.live_stock_review --model gpt-4.1-mini > live-stock-review.json
+```
+
+The command makes one generation per arm with the same model, prompt and visible-input format. An offline setup review gives both arms a seller's dated minimum order quantity. The context arm retains the Record for the live review. Each request allows up to 1,024 output tokens and disables automatic retries.
+
+On success the JSON report has `status: "completed"`. Each arm shows its response ID, actual response model, completed proposal and API-reported input, output and total tokens. The separate `simulated_seller_profit_rm` covers the live review day only and equals units sold × unit margin less holding cost and restock fees. A failure exits nonzero, prints guidance to stderr and preserves any reported usage in the JSON. Running the command again can incur additional API usage. Offline replay and ordinary tests run without an API key.
+
 ## Score a single saved run
 
 With FastAPI and Vite running, open [Single-run evaluation](http://127.0.0.1:5173/evaluation).
