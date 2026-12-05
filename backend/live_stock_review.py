@@ -34,7 +34,9 @@ def review_arm(arm, model, record_path, result):
     def generate(prompt, context):
         if result:
             raise LiveReviewError("The fixture requested a second generation for this arm.")
-        response = model.request(prompt, context, max_output_tokens=1024)
+        # A short proposal must fit alongside reasoning in the smoke test's output budget.
+        effort = "minimal" if model.model == "gpt-5-mini" or model.model.startswith("gpt-5-mini-") else None
+        response = model.request(prompt, context, max_output_tokens=1024, reasoning_effort=effort)
         result.update(response_status=response.status, response_id=response.id, response_model=response.model)
         if response.usage is not None:
             result["api_usage"] = response.usage.model_dump(include={"input_tokens", "output_tokens", "total_tokens"})

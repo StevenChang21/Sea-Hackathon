@@ -25,16 +25,26 @@ def response(arm, body):
                       "total_tokens": 98 if arm == "control" else 116}}
 
 
-def invoke(handler):
+def invoke(handler, model="selected-model"):
     out, err = io.StringIO(), io.StringIO()
     with (patch.dict(os.environ, {"OPENAI_API_KEY": KEY}),
           httpx.Client(transport=httpx.MockTransport(handler)) as http,
           redirect_stdout(out), redirect_stderr(err)):
-        code = main(["--model", "selected-model"], http_client=http)
+        code = main(["--model", model], http_client=http)
     return code, out.getvalue(), err.getvalue()
 
 
 class LiveStockReviewTests(unittest.TestCase):
+    def test_short_gpt_5_mini_reviews_budget_for_the_json_answer(self):
+        def reply(request):
+            body = json.loads(request.content)
+            self.assertEqual(body.get("reasoning"), {"effort": "minimal"})
+            self.assertEqual(body["max_output_tokens"], 1024)
+            return httpx.Response(200, json=response("fixture", body))
+
+        code, _, err = invoke(reply, "gpt-5-mini")
+        self.assertEqual((code, err), (0, ""))
+
     def test_two_matched_requests_report_actual_usage_and_simulated_profit_separately(self):
         requests = []
 

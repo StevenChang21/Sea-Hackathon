@@ -11,8 +11,11 @@ class OpenAIReviewModel:
         self.model = model
         self.client = client if client is not None else OpenAI()
 
-    def request(self, prompt: str, context: dict, *, max_output_tokens: int | None = None) -> Response:
+    def request(self, prompt: str, context: dict, *, max_output_tokens: int | None = None,
+                reasoning_effort: str | None = None) -> Response:
         options = {} if max_output_tokens is None else {"max_output_tokens": max_output_tokens}
+        if reasoning_effort is not None:
+            options["reasoning"] = {"effort": reasoning_effort}
         return self.client.responses.create(
             model=self.model,
             input=[
