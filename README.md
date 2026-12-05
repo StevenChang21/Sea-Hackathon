@@ -4,6 +4,22 @@
 
 ## Next-day delivery demo
 
+To inspect the four-arm campaign comparison with Steven's offline review model, run this from the repository root:
+
+```sh
+python -m backend.reproduce --bundle runs/campaign-suite-offline-next-day.json.gz --json
+```
+
+The saved suite covers S1, S3 and S5 across all five seeds. Each group uses one world from Evan's pinned simulator. It applies stock movements, forced pauses, order limits and costs for all four arms. Steven's control and context policies receive daily closing observations, the public campaign calendar, one-day delivery timing and the last 14 reviews for that SKU. A seller can disclose a cap when asked. Only context retains versioned Records. The exported decisions distinguish proposed quantities, accepted quantities, supplied Records and explicit citations. Customer-order counts and exact downtime remain unknown.
+
+To regenerate S3 seed 1 offline:
+
+```sh
+python -m backend.collect_runs --campaign-model offline --scenario S3-campaign-transfer --seed 1 --output my-s3.json.gz
+```
+
+Omit both selection flags to regenerate the entire offline suite. To choose a paid run, replace `offline` with a Responses model ID and configure `OPENAI_API_KEY` in the backend shell. One seed involves 1,122 closing reviews across the two model arms, plus calls for supplier responses, seller answers and demand revisions. Reading a saved bundle uses no credits.
+
 From the repository root with the backend environment active, open the measured scoreboard:
 
 ```sh
@@ -14,7 +30,7 @@ This bundle contains 30 baseline runs across S1, S3 and S5. Every SKU has a know
 
 To regenerate the bundle, fetch Evan's simulator branch if needed (`git fetch origin "part-1-(Evan)"`), then run `python -m backend.next_day_baselines --output next-day-new.json.gz`. This uses simulator commit `5dc8dbc3e1eb7147c0b9e5ba5373b43bb3e3941b`, checks each opening receipt against the previous day's accepted order, and verifies costs against the simulator. Each decision records the accepted quantity and the units received at opening. The original scenario JSON files supply demand and cost parameters.
 
-For the full four-arm handoff, add `--delivery-timing next-day` to `backend.collect_runs --runner` below. The runner receives a scenario with the one-day lead time, must disclose that timing to both model arms, and must return `delivery_timing: "next-day"` on each run. The comparison checks this field before pairing runs. Older bundles default to registered timing.
+For a custom four-arm runner, add `--delivery-timing next-day` to `backend.collect_runs --runner` below. The runner receives a scenario with the one-day lead time, must disclose that timing to both model arms, and must return `delivery_timing: "next-day"` on each run. The comparison checks this field before pairing runs. Older bundles default to registered timing.
 
 ## Reproduce the four-arm comparison
 

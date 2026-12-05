@@ -90,11 +90,15 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--fixture", action="store_true")
     mode.add_argument("--runner", metavar="MODULE:FUNCTION", help="Team's simulator runner")
-    parser.add_argument("--delivery-timing", choices=["registered", "next-day"], default="registered")
+    mode.add_argument("--campaign-model", metavar="offline|MODEL_ID",
+                      help="Run all four arms in the team's next-day simulator")
+    parser.add_argument("--delivery-timing", choices=["registered", "next-day"])
     parser.add_argument("--scenario", choices=SCENARIOS, help="Collect one registered scenario and seed")
     parser.add_argument("--seed", type=int, help="Registered seed for --scenario")
     parser.add_argument("--output", type=Path, required=True, help="New .json or .json.gz file")
     args = parser.parse_args()
+    if args.delivery_timing is None:
+        args.delivery_timing = "next-day" if args.campaign_model else "registered"
     if args.output.exists():
         parser.error("Choose a new output file to preserve existing captures.")
     if (args.scenario is None) != (args.seed is None):
@@ -109,8 +113,31 @@ def main():
         producer = getattr(importlib.import_module(module), function)
     if args.fixture and args.delivery_timing != "registered":
         parser.error("The synthetic fixture uses registered timing.")
-    suite = collect(producer, "fixture" if args.fixture else "saved-run", args.delivery_timing,
-                    scenario=args.scenario, seed=args.seed)
+    if args.campaign_model:
+        from .next_day_baselines import simulate_seed
+        from .review_model import propose_review
+        if args.delivery_timing != "next-day":
+            parser.error("Steven's closing review requires next-day delivery.")
+        model, label = propose_review, "offline fixture model"
+        if args.campaign_model != "offline":
+            from .openai_review import OpenAIReviewModel
+            model, label = OpenAIReviewModel(args.campaign_model), f"OpenAI Responses {args.campaign_model}"
+        runs = []
+        for scenario in ([args.scenario] if args.scenario else SCENARIOS):
+            seeds = [args.seed] if args.seed is not None else scenario_config(scenario, "next-day")["seeds"]
+            for seed in seeds:
+                runs.extend(simulate_seed(scenario, seed, review_model=model, model_name=label))
+                print(f"Captured {scenario}, seed {seed} with {label}", flush=True)
+        suite = Suite(source="saved-run", scenario_revision=REVISION, delivery_timing="next-day", runs=runs)
+        report = compare(suite)
+        for scenario in report["scenarios"]:
+            for row in scenario["seeds"]:
+                for score in row["arms"].values():
+                    if score["issues"] and score["issues"] != ["Entire run missing"]:
+                        raise ValueError(f"Invalid decision capture: {score['issues']}")
+    else:
+        suite = collect(producer, "fixture" if args.fixture else "saved-run", args.delivery_timing,
+                        scenario=args.scenario, seed=args.seed)
     payload = suite.model_dump_json().encode()
     if args.output.suffix == ".gz":
         payload = gzip.compress(payload, mtime=0)
