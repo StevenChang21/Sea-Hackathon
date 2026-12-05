@@ -28,6 +28,16 @@ test('uses the registered horizon and distinguishes absent, zero and incomplete 
   assert.equal(score.partial_costs,true);
 });
 
+test('missing final day keeps the earlier breach and leaves total downtime unknown', () => {
+  const run = structuredClone(sample);
+  run.days.pop();
+  const score = offlineScore(run);
+  assert.equal(score.status,'Incomplete');
+  assert.equal(score.downtime_minutes,null);
+  assert.equal(score.known_breach,true);
+  assert.equal(score.peak.ending,'2026-06-07');
+});
+
 test('rejects invalid counts, SKU keys and duplicate dates', () => {
   for (const override of [{restock_orders:-1},{closing_stock_units:2.5},{total_orders:0},
     {listing_downtime_minutes:undefined},{lost_units_by_sku:{X:1}},{date:'2026-06-02'}]) {
